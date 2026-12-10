@@ -1,0 +1,180 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Project Hub</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 40px 20px;
+      font-family: Arial, sans-serif;
+      background: #10131c;
+      color: #fff;
+    }
+
+    .container {
+      max-width: 850px;
+      margin: auto;
+    }
+
+    h1 {
+      font-size: 36px;
+      margin-bottom: 8px;
+    }
+
+    .subtitle {
+      color: #a0a8ba;
+      margin-bottom: 30px;
+    }
+
+    #projects {
+      display: grid;
+      gap: 14px;
+    }
+
+    .project {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px;
+      background: #1b2130;
+      border: 1px solid #30394c;
+      border-radius: 12px;
+      color: white;
+      text-decoration: none;
+      transition: 0.2s;
+    }
+
+    .project:hover {
+      background: #27334a;
+      transform: translateY(-2px);
+    }
+
+    .project-name {
+      font-size: 17px;
+      font-weight: bold;
+    }
+
+    .arrow {
+      color: #70a5ff;
+      font-size: 20px;
+    }
+
+    #status {
+      color: #a0a8ba;
+      margin-top: 25px;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>My Project Hub</h1>
+    <p class="subtitle">
+      All my projects, organized in one place.
+    </p>
+
+    <div id="projects"></div>
+    <p id="status">Loading projects...</p>
+  </div>
+
+  <script>
+    async function loadProjects() {
+      const projectsContainer = document.getElementById("projects");
+      const status = document.getElementById("status");
+
+      // Automatically identify the GitHub repository
+      const owner = location.hostname.split(".")[0];
+      const pathParts = location.pathname.split("/").filter(Boolean);
+
+      const repo = location.hostname.endsWith("github.io")
+        ? (pathParts[0] || `${owner}.github.io`)
+        : pathParts[0];
+
+      try {
+        // Get repository information
+        const repoResponse = await fetch(
+          `https://api.github.com/repos/${owner}/${repo}`
+        );
+
+        if (!repoResponse.ok) {
+          throw new Error("Could not access GitHub repository.");
+        }
+
+        const repoData = await repoResponse.json();
+
+        // Get all files in the repository
+        const treeResponse = await fetch(
+          `https://api.github.com/repos/${owner}/${repo}/git/trees/${repoData.default_branch}?recursive=1`
+        );
+
+        if (!treeResponse.ok) {
+          throw new Error("Could not load repository files.");
+        }
+
+        const treeData = await treeResponse.json();
+
+        // Find HTML files, excluding index.html
+        const htmlFiles = treeData.tree
+          .filter(file =>
+            file.type === "blob" &&
+            file.path.toLowerCase().endsWith(".html") &&
+            file.path.toLowerCase() !== "index.html"
+          )
+          .sort((a, b) => a.path.localeCompare(b.path));
+
+        projectsContainer.innerHTML = "";
+
+        if (htmlFiles.length === 0) {
+          status.textContent = "No projects found yet.";
+          return;
+        }
+
+        htmlFiles.forEach(file => {
+          const link = document.createElement("a");
+          link.className = "project";
+
+          // Link directly to the GitHub Pages project
+          link.href = file.path
+            .split("/")
+            .map(encodeURIComponent)
+            .join("/");
+
+          const name = file.path
+            .split("/")
+            .pop()
+            .replace(/\.html$/i, "")
+            .replace(/[-_]/g, " ");
+
+          const title = document.createElement("span");
+          title.className = "project-name";
+          title.textContent = name;
+
+          const arrow = document.createElement("span");
+          arrow.className = "arrow";
+          arrow.textContent = "↗";
+
+          link.appendChild(title);
+          link.appendChild(arrow);
+
+          projectsContainer.appendChild(link);
+        });
+
+        status.textContent = `${htmlFiles.length} projects available`;
+
+      } catch (error) {
+        status.textContent = "Unable to load projects: " + error.message;
+      }
+    }
+
+    loadProjects();
+  </script>
+</body>
+</html>
