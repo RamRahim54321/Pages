@@ -1,0 +1,1703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Simplify Connect1 — HealthAccess Interoperability Engine</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.development.js" crossorigin></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.10/babel.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: #0A1929; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    #root { min-height: 100vh; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #102236; }
+    ::-webkit-scrollbar-thumb { background: rgba(0,190,188,0.35); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(0,190,188,0.6); }
+    select option { background: #102236; color: #DFF0F8; }
+    button { font-family: inherit; }
+    select { font-family: inherit; }
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;700&display=swap');
+  </style>
+</head>
+<body>
+  <div id="root">
+    <div style="display:flex;align-items:center;justify-content:center;height:100vh;color:#00BEBC;font-size:18px;font-family:system-ui;">
+      Loading Simplify Connect1...
+    </div>
+  </div>
+  <script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DATA LAYER
+// ─────────────────────────────────────────────────────────────────────────────
+
+const PLANS = [
+  { id: "cms",       name: "CMS Blue Button 2.0",  type: "Federal/Medicare",   members: "65M+",  latency: 1.2, x: 50, y: 8,  color: "#00C6C2" },
+  { id: "kp",        name: "Kaiser Permanente",     type: "MA/Commercial",      members: "12.6M", latency: 0.8, x: 82, y: 22, color: "#2ECC87" },
+  { id: "humana",    name: "Humana (HMK)",          type: "Medicare Advantage", members: "5.4M",  latency: 1.1, x: 93, y: 50, color: "#4FACFE" },
+  { id: "carefirst", name: "CareFirst BCBS",        type: "Commercial/MA",      members: "3.6M",  latency: 0.9, x: 80, y: 78, color: "#FFB347" },
+  { id: "hmsa",      name: "HMSA",                  type: "Commercial/HI",      members: "790K",  latency: 1.4, x: 50, y: 90, color: "#F472B6" },
+  { id: "cigna",     name: "Cigna",                 type: "Commercial/MA",      members: "18M",   latency: 0.7, x: 20, y: 78, color: "#A78BFA" },
+  { id: "centene",   name: "Centene",               type: "Medicaid/MA",        members: "27M",   latency: 1.3, x: 7,  y: 50, color: "#FCD34D" },
+  { id: "tefca",     name: "TEFCA Network",         type: "HIE",                members: "120M+", latency: 1.8, x: 18, y: 22, color: "#F87171" },
+  { id: "cw",        name: "CommonWell Alliance",   type: "HIE",                members: "230M+", latency: 1.5, x: 36, y: 10, color: "#34D399" },
+];
+
+const STANDARDS = [
+  "FHIR R4", "HL7 v2.x", "X12 EDI 270/271", "SMART on FHIR",
+  "CDS Hooks", "CMS Blue Button 2.0", "TEFCA QHIN", "Da Vinci IG",
+  "eHealth Exchange", "NCPDP Script 2017071",
+];
+
+const CMS_RULES = [
+  "Interoperability Rule (CMS-9080-F)",
+  "Patient Access API",
+  "Provider Directory API",
+  "Prior Authorization Rule 2026",
+  "No Surprises Act",
+  "TEFCA Participation",
+];
+
+const MEMBERS = [
+  {
+    id: "M-001", name: "John Martinez", age: 66, sex: "M", location: "Los Angeles, CA",
+    plan: "Kaiser Permanente", planType: "Medicare Advantage", risk: "High", rfid: "4A7F-2C9B",
+    dx: ["Type 2 Diabetes Mellitus (E11.9)", "Hypertension (I10)", "Hyperlipidemia (E78.5)", "CKD Stage 3 (N18.3)"],
+    rx: ["Metformin 1000mg BID", "Lisinopril 20mg QD", "Atorvastatin 40mg QD", "Amlodipine 5mg QD", "Aspirin 81mg QD"],
+    allergies: ["Penicillin — anaphylaxis", "Sulfa — rash"],
+    labs: ["HbA1c 8.2% (↑)", "eGFR 42 mL/min/1.73m²", "LDL 98 mg/dL", "BP 138/86 mmHg"],
+    careGaps: ["Diabetic retinal exam overdue", "Nephrology referral pending", "DSME enrollment needed"],
+    sdoh: ["Food insecurity (Z59.4)", "Limited English proficiency"],
+    priorPlans: ["Aetna Commercial 2015–2020"],
+    priorDx: ["T2DM first diagnosed 2014 (Aetna)", "Kidney function declining since 2018 (Aetna labs)"],
+    advDir: null,
+    notes: "CKD progression risk — longitudinal labs from prior Aetna plan critical for trajectory tracking.",
+  },
+  {
+    id: "M-002", name: "Sarah Chen", age: 72, sex: "F", location: "Chicago, IL",
+    plan: "Humana (HMK)", planType: "Medicare Advantage", risk: "High", rfid: "7B3E-5A1D",
+    dx: ["Systolic CHF (I50.20)", "Atrial Fibrillation (I48.91)", "CKD Stage 4 (N18.4)", "Type 2 Diabetes (E11.9)"],
+    rx: ["Carvedilol 25mg BID", "Furosemide 40mg QD", "Warfarin 5mg QD", "Sacubitril/Valsartan 49/51mg BID", "Insulin Glargine 20u QHS"],
+    allergies: ["Lisinopril — angioedema", "Codeine — nausea/vomiting"],
+    labs: ["INR 2.1", "BNP 890 pg/mL (↑↑)", "eGFR 22 mL/min/1.73m²", "EF 30% (echo 2024)"],
+    careGaps: ["Cardiology follow-up due", "INR monitoring weekly", "HF disease management enrollment"],
+    sdoh: ["Lives alone (Z60.4)", "Social isolation", "ADL support needed"],
+    priorPlans: ["BCBS Illinois 2010–2022"],
+    priorDx: ["CHF first diagnosed 2019 (BCBS IL)", "AFib onset 2021", "Prior med list from BCBS must be cross-checked"],
+    advDir: "DNR/DNI — executed 2023",
+    notes: "CRITICAL: Warfarin interaction risk. DNR/DNI must surface at every encounter.",
+  },
+  {
+    id: "M-003", name: "Robert Johnson", age: 58, sex: "M", location: "Baltimore, MD",
+    plan: "CareFirst BCBS", planType: "Commercial", risk: "Medium", rfid: "C8D4-F2E6",
+    dx: ["COPD Stage II (J44.1)", "Asthma (J45.51)", "Nicotine Dependence (F17.210)", "Hypertension (I10)"],
+    rx: ["Tiotropium 18mcg QD", "Albuterol PRN", "Budesonide/Formoterol 160/4.5mcg BID", "Lisinopril 10mg QD", "Varenicline 1mg BID"],
+    allergies: ["Aspirin — bronchospasm", "NSAIDs — bronchospasm"],
+    labs: ["FEV1 62% predicted", "SpO2 94% baseline", "BP 142/88 mmHg", "PFTs 2024: moderate obstruction"],
+    careGaps: ["Pulmonology referral overdue", "Smoking cessation counseling", "Flu/pneumococcal vaccines due"],
+    sdoh: ["Transportation barriers (Z59.8)", "Occupational exposure — construction"],
+    priorPlans: ["UnitedHealthcare 2016–2022"],
+    priorDx: ["Asthma since age 20 (UHC record)", "COPD diagnosed 2020", "Spirometry baseline in UHC records"],
+    advDir: null,
+    notes: "Ongoing occupational exposure. UHC spirometry data needed to track COPD progression.",
+  },
+  {
+    id: "M-004", name: "Maria Gonzalez", age: 51, sex: "F", location: "Honolulu, HI",
+    plan: "HMSA", planType: "Commercial", risk: "High", rfid: "A1B9-C3D7",
+    dx: ["Breast Cancer Remission (Z85.3)", "Chronic Pain Syndrome (G89.29)", "Major Depressive Disorder (F32.1)", "Lymphedema (I89.0)"],
+    rx: ["Tamoxifen 20mg QD", "Duloxetine 60mg QD", "Gabapentin 300mg TID", "Ondansetron PRN", "Compression sleeve daily"],
+    allergies: ["Morphine — hallucinations", "Latex — contact dermatitis"],
+    labs: ["CA 27.29: 28 U/mL (normal)", "CBC WNL", "Mammogram 2024: NED", "PHQ-9: 14 (moderate depression)"],
+    careGaps: ["Oncology surveillance Q6M due", "Mental health therapy enrollment", "Lymphedema PT consult"],
+    sdoh: ["Financial hardship post-cancer treatment (Z59.5)", "Caregiver stress — family"],
+    priorPlans: ["Cigna Commercial 2015–2021"],
+    priorDx: ["Breast cancer Stage IIB diagnosed 2019 (Cigna)", "Chemo completed 2021", "Tamoxifen started 2021 (Cigna)"],
+    advDir: null,
+    notes: "Oncology treatment history in prior Cigna plan — critical for surveillance continuity.",
+  },
+  {
+    id: "M-005", name: "David Kim", age: 44, sex: "M", location: "Seattle, WA",
+    plan: "Cigna", planType: "Commercial", risk: "High", rfid: "E5F7-A2B8",
+    dx: ["Relapsing-Remitting MS (G35)", "Paraparesis (G82.20)", "Neurogenic Bladder (N31.9)", "Generalized Anxiety Disorder (F41.1)"],
+    rx: ["Natalizumab 300mg IV Q4W", "Oxybutynin 5mg BID", "Baclofen 10mg TID", "Sertraline 100mg QD", "Vitamin D3 5000IU QD"],
+    allergies: ["Interferon Beta-1a — injection site necrosis", "Carbamazepine — rash"],
+    labs: ["MRI 2024: 2 new lesions", "JC virus antibody index 2.4 (↑ PML risk)", "EDSS 4.0", "Anti-JCV Ab positive"],
+    careGaps: ["Neurology monitoring Q3M", "JC virus antibody test overdue — critical", "Urology follow-up"],
+    sdoh: ["Disability status", "ADL caregiver dependent", "Home modification needed (Z59.8)"],
+    priorPlans: ["Aetna Commercial 2015–2021"],
+    priorDx: ["MS diagnosed 2015 (Aetna)", "Copaxone 2015–2018 (Aetna)", "Tecfidera 2018–2021 (Aetna)"],
+    advDir: null,
+    notes: "CRITICAL: JC virus Ab index rising — PML risk. Full DMT history required from prior Aetna plan.",
+  },
+  {
+    id: "M-006", name: "Jennifer Williams", age: 28, sex: "F", location: "Atlanta, GA",
+    plan: "Centene (Ambetter)", planType: "Medicaid", risk: "Medium", rfid: "B3C1-E9F4",
+    dx: ["Gestational Diabetes (O24.410)", "Pregnancy 32 weeks (Z34.32)", "Gestational Hypertension (O13.3)"],
+    rx: ["Insulin Aspart sliding scale", "Labetalol 200mg BID", "Prenatal vitamins QD", "Ferrous Sulfate 325mg BID"],
+    allergies: ["Sulfa — rash", "Amoxicillin — GI upset"],
+    labs: ["FBS 98 mg/dL", "2hr glucose 162 mg/dL (↑)", "BP 138/88 mmHg", "Fetal ultrasound: appropriate growth"],
+    careGaps: ["MFM referral needed", "Glucose self-monitoring education", "NST weekly"],
+    sdoh: ["Housing instability (Z59.0)", "Transportation barriers to OB (Z59.8)"],
+    priorPlans: [],
+    priorDx: ["No prior chronic conditions"],
+    advDir: null,
+    notes: "High-risk OB. MFM referral and glucose monitoring critical for 8 remaining weeks.",
+  },
+  {
+    id: "M-007", name: "Thomas Brown", age: 74, sex: "M", location: "Phoenix, AZ",
+    plan: "CMS Medicare FFS", planType: "Medicare Part A/B", risk: "Medium", rfid: "D6E8-F1A3",
+    dx: ["Post L Hip ORIF 6 weeks (Z96.641)", "Osteoporosis (M81.0)", "Hypertension (I10)", "Type 2 Diabetes (E11.9)"],
+    rx: ["Alendronate 70mg Q weekly", "Enoxaparin 40mg SQ QD", "Lisinopril 5mg QD", "Metformin 500mg BID", "Acetaminophen 650mg Q6H PRN"],
+    allergies: ["Warfarin — prior GI bleed", "Ibuprofen — CKD risk"],
+    labs: ["DEXA T-score -2.8 (osteoporosis)", "HbA1c 7.4%", "Vitamin D 22 ng/mL (↓)", "PT/INR monitoring"],
+    careGaps: ["PT/OT hip rehab enrollment", "Fall risk formal assessment", "Vitamin D repletion plan"],
+    sdoh: ["Lives alone", "Fall risk at home (Z74.09)", "Limited mobility"],
+    priorPlans: ["Humana MA 2018–2023"],
+    priorDx: ["R hip fracture 2019 (Humana)", "Osteoporosis diagnosed 2018 (Humana DEXA)"],
+    advDir: "POLST on file — comfort care preferred",
+    notes: "Prior fall/fracture history from Humana essential for current PT planning. POLST must be visible.",
+  },
+  {
+    id: "M-008", name: "Lisa Thompson", age: 35, sex: "F", location: "Denver, CO",
+    plan: "Kaiser Permanente", planType: "Commercial", risk: "Medium", rfid: "F2A4-C6D8",
+    dx: ["MDD Recurrent Moderate (F33.1)", "Generalized Anxiety Disorder (F41.1)", "PTSD (F43.10)", "Chronic Insomnia (G47.00)"],
+    rx: ["Sertraline 150mg QD", "Clonazepam 0.5mg QHS PRN", "Prazosin 2mg QHS", "Trazodone 50mg QHS", "Trauma-focused CBT weekly"],
+    allergies: ["Bupropion — seizure threshold lowered", "Fluoxetine — serotonin syndrome history"],
+    labs: ["PHQ-9: 11 (moderate)", "GAD-7: 12 (moderate)", "PCL-5: 38 (moderate PTSD)", "Metabolic panel WNL"],
+    careGaps: ["Psychiatry follow-up overdue", "Safety plan review needed", "EMDR therapy referral"],
+    sdoh: ["Domestic violence history (Z69.011)", "Limited social support", "Employment instability"],
+    priorPlans: ["Cigna Commercial 2015–2020"],
+    priorDx: ["PTSD diagnosed 2017 (Cigna — DV incident)", "Psychiatric hospitalization 2018 for MDD (Cigna)"],
+    advDir: null,
+    notes: "SAFETY PLAN ON FILE. Prior psychiatric hospitalization in Cigna records — critical for risk stratification.",
+  },
+  {
+    id: "M-009", name: "Michael Davis", age: 38, sex: "M", location: "Dallas, TX",
+    plan: "Humana", planType: "Commercial", risk: "High", rfid: "1C3E-5G7I",
+    dx: ["Type 1 Diabetes (E10.9) — since age 17", "Diabetic Macular Edema (H36.0)", "CKD Stage 3a (N18.31)", "Diabetic Polyneuropathy (E10.40)"],
+    rx: ["Insulin pump — basal/bolus", "Ranibizumab 0.5mg intravitreal Q4W", "Lisinopril 10mg QD", "Pregabalin 75mg BID", "CGM — continuous monitoring"],
+    allergies: ["Aspirin — GI bleed", "Sulfonylureas — severe hypoglycemia history"],
+    labs: ["HbA1c 9.1% (↑↑)", "eGFR 52 mL/min/1.73m²", "UACR 180 mg/g (↑)", "Visual acuity 20/60 R eye"],
+    careGaps: ["Ophthalmology follow-up overdue", "Nephrology referral needed", "CGM optimization consult"],
+    sdoh: ["Insulin cost burden (Z59.5)", "Employment instability affecting coverage"],
+    priorPlans: ["Aetna Commercial 2015–2022"],
+    priorDx: ["T1DM since 2003 — 21yr history (Aetna)", "Retinopathy progression 2020–2022 (Aetna imaging)"],
+    advDir: null,
+    notes: "21-year T1DM history. Retinopathy progression data in prior Aetna plan — critical for ophthalmology.",
+  },
+  {
+    id: "M-010", name: "Patricia Wilson", age: 69, sex: "F", location: "Washington, DC",
+    plan: "CareFirst BCBS", planType: "Medicare Advantage", risk: "Medium", rfid: "2D4F-6H8J",
+    dx: ["Rheumatoid Arthritis w/ RF (M05.79)", "Osteoporosis (M81.0)", "Hypertension (I10)", "Vitamin D Deficiency (E55.9)"],
+    rx: ["Adalimumab biosimilar 40mg SQ Q2W", "Methotrexate 15mg Q weekly", "Folic Acid 1mg QD", "Alendronate 70mg Q weekly", "Lisinopril 10mg QD"],
+    allergies: ["Hydroxychloroquine — retinal toxicity", "Leflunomide — hepatotoxicity"],
+    labs: ["CRP 18 mg/L (↑)", "RF positive 1:640", "Anti-CCP positive", "DEXA T-score -2.5", "LFTs Q3M for MTX"],
+    careGaps: ["Rheumatology follow-up due", "DEXA repeat 2024", "TB screening pre-biologic renewal"],
+    sdoh: ["Limited mobility (Z74.09)", "Caregiver for spouse"],
+    priorPlans: ["BCBS Federal 2008–2022"],
+    priorDx: ["RA diagnosed 2009 (BCBS Federal)", "Etanercept 2012–2018 (BCBS Federal)"],
+    advDir: null,
+    notes: "Full biologic history in prior BCBS Federal plan essential for current immunosuppression management.",
+  },
+  {
+    id: "M-011", name: "James Anderson", age: 78, sex: "M", location: "Maui, HI",
+    plan: "HMSA", planType: "Medicare Advantage", risk: "High", rfid: "3E5G-7I9K",
+    dx: ["STEMI 2022 (I21.9)", "Systolic CHF EF 35% (I50.20)", "Atrial Fibrillation (I48.91)", "Type 2 Diabetes (E11.9)", "CKD Stage 3b (N18.32)"],
+    rx: ["Apixaban 5mg BID", "Carvedilol 12.5mg BID", "Sacubitril/Valsartan 49/51mg BID", "Atorvastatin 80mg QD", "Empagliflozin 10mg QD"],
+    allergies: ["Warfarin — prior intracranial hemorrhage", "Amiodarone — pulmonary toxicity"],
+    labs: ["EF 35% (echo 2024)", "BNP 1240 pg/mL (↑↑)", "eGFR 38 mL/min/1.73m²", "HbA1c 7.8%"],
+    careGaps: ["Cardiology Q3M follow-up due", "Device clinic ICD check", "HF management program"],
+    sdoh: ["Island access — specialist travel required", "Lives with family"],
+    priorPlans: ["Medicare FFS 2015–2022"],
+    priorDx: ["STEMI cath records in Medicare FFS 2022", "ICD implanted 2022 post-STEMI (Medicare FFS)"],
+    advDir: "POLST — no resuscitation",
+    notes: "ICD device records in prior Medicare FFS. POLST must surface immediately at every encounter.",
+  },
+  {
+    id: "M-012", name: "Linda Martinez", age: 67, sex: "F", location: "Miami, FL",
+    plan: "Cigna", planType: "Medicare Advantage", risk: "Medium", rfid: "4F6H-8J0L",
+    dx: ["Systemic Lupus Erythematosus (M32.9)", "Fibromyalgia (M79.7)", "Lupus Nephritis Class III (N08)", "Hypertension (I10)"],
+    rx: ["Hydroxychloroquine 200mg BID", "Mycophenolate 1000mg BID", "Prednisone 5mg QD (tapering)", "Amlodipine 10mg QD", "Calcium/Vit D supplementation"],
+    allergies: ["NSAIDs — renal flare trigger", "Sulfa — SLE flare trigger"],
+    labs: ["dsDNA Ab 1:320 (active disease)", "C3 68 mg/dL (↓)", "eGFR 44 mL/min/1.73m²", "UA: 3+ protein"],
+    careGaps: ["Nephrology follow-up overdue", "Ophthalmology for HCQ toxicity screening", "Bone density scan due"],
+    sdoh: ["Immunosuppressive drug cost burden (Z59.5)", "Bilingual Spanish/English"],
+    priorPlans: ["Humana MA 2001–2020"],
+    priorDx: ["SLE diagnosed 2002 (Humana)", "Lupus nephritis biopsy 2015 (Humana)", "Cyclophosphamide 2015–2016 (Humana)"],
+    advDir: null,
+    notes: "20+ year SLE history in prior Humana plan. Nephritis biopsy and cyclophosphamide records critical.",
+  },
+  {
+    id: "M-013", name: "William Taylor", age: 42, sex: "M", location: "Detroit, MI",
+    plan: "Centene (Molina)", planType: "Medicaid", risk: "High", rfid: "5G7I-9K1M",
+    dx: ["Opioid Use Disorder on MOUD (F11.20)", "Hepatitis C GT1a Active (B17.10)", "Major Depressive Disorder (F33.1)", "Hypertension (I10)"],
+    rx: ["Buprenorphine/Naloxone 16/4mg BID", "Glecaprevir/Pibrentasvir 3 tabs QD (HCV tx)", "Sertraline 100mg QD", "Amlodipine 5mg QD"],
+    allergies: ["Methadone — QTc prolongation", "Full agonist opioids — OUD trigger"],
+    labs: ["HCV RNA 24K IU/mL (tx week 4)", "ALT 68 U/L (↓ from baseline)", "HBsAg negative", "UDS: negative x3 months"],
+    careGaps: ["SVR12 test at 12wks post-HCV tx", "Harm reduction counseling", "Psychiatry monthly"],
+    sdoh: ["Housing instability (Z59.0)", "Recovery support services needed", "Justice-involved history"],
+    priorPlans: ["Michigan Medicaid 2018–2023"],
+    priorDx: ["OUD onset 2016 (MI Medicaid)", "HCV diagnosed 2019 (MI Medicaid)", "Naltrexone 2017–2018 — non-compliant"],
+    advDir: null,
+    notes: "CRITICAL: Full agonist opioid flag — must be visible at all encounters. HCV treatment in progress — do not interrupt.",
+  },
+  {
+    id: "M-014", name: "Barbara Moore", age: 81, sex: "F", location: "Boston, MA",
+    plan: "CMS Medicare FFS", planType: "Medicare Part A/B", risk: "High", rfid: "6H8J-0L2N",
+    dx: ["Alzheimer's Disease Early Stage (G30.0)", "Type 2 Diabetes (E11.9)", "Hypertension (I10)", "Osteoporosis (M81.0)", "Mild Depression (F32.0)"],
+    rx: ["Donepezil 10mg QHS", "Memantine 10mg BID", "Metformin 500mg BID", "Losartan 50mg QD", "Alendronate 70mg Q weekly"],
+    allergies: ["Benzodiazepines — falls/confusion", "Anticholinergics — cognitive worsening"],
+    labs: ["MMSE 22/30 (mild impairment)", "MoCA 19/30", "HbA1c 7.2%", "MRI: cortical atrophy, no stroke"],
+    careGaps: ["Neurology follow-up Q6M", "Caregiver assessment", "Fall risk evaluation formal"],
+    sdoh: ["Healthcare proxy: daughter Jane Moore", "Cognitive decline — supervision required", "High fall risk"],
+    priorPlans: ["BCBS Massachusetts 2000–2020"],
+    priorDx: ["Cognitive changes noted 2020 (BCBS MA)", "Formal Alzheimer's dx 2022"],
+    advDir: "Healthcare Proxy: daughter Jane Moore — executed 2022",
+    notes: "CRITICAL: Healthcare proxy must surface immediately. Benzo/anticholinergic flag prevents cognitive harm.",
+  },
+  {
+    id: "M-015", name: "Charles Jackson", age: 31, sex: "M", location: "Houston, TX",
+    plan: "Centene → Cigna (Transitioning)", planType: "Medicaid → Commercial", risk: "High", rfid: "7I9K-1M3O",
+    dx: ["Moderate TBI — MVA 2024 (S06.2X4A)", "R Femur ORIF Post-op (Z96.651)", "PTSD Post-MVA (F43.10)", "Chronic Pain (G89.29)"],
+    rx: ["Tramadol 50mg Q6H PRN", "Cyclobenzaprine 10mg TID PRN", "Sertraline 100mg QD", "Trazodone 50mg QHS", "Neurology PT weekly"],
+    allergies: ["Full-dose opioids — OUD family history risk", "Ketorolac — renal concern"],
+    labs: ["CT head 2024: contusion resolving", "BMP WNL", "PHQ-9: 16 (moderately severe)", "Femur XR: healing appropriate"],
+    careGaps: ["Neurology TBI follow-up", "PTSD trauma therapy enrollment", "Pain management plan"],
+    sdoh: ["Coverage gap risk — Centene to Cigna transition", "Employment disrupted by MVA", "Family support present"],
+    priorPlans: ["Centene Medicaid 2022–2024"],
+    priorDx: ["Healthy prior to MVA 2024", "All acute diagnoses from 2024 MVA event"],
+    advDir: null,
+    notes: "CRITICAL: Coverage gap risk during plan transition. All acute records in Centene. Opioid risk — flag active.",
+  },
+];
+
+const MANUAL_STEPS = [
+  { label: "Patient arrives — staff requests insurance card",                      status: "warn",  timeLabel: "0 min"            },
+  { label: "No card found — clipboard paperwork begins (15+ manual fields)",       status: "error", timeLabel: "+5 min"           },
+  { label: "Manual demographics entry — error-prone, no validation",               status: "pending", timeLabel: "~20 min total"  },
+  { label: "Eligibility verification call placed — payer hold queue begins",       status: "pending", timeLabel: "~25 min total"  },
+  { label: "On hold — industry avg 20–45 min per call; may need 2–3 calls",       status: "error", timeLabel: "~45–70 min total" },
+  { label: "Current plan eligibility only — no prior plan data available",         status: "warn",  timeLabel: "~75–90 min total" },
+  { label: "Prior plan history NOT retrieved — records request initiated separately (30–90 day HIPAA wait)", status: "error", timeLabel: "30–90 DAYS" },
+  { label: "Prior plan allergy list UNKNOWN at POS — provider assumes risk",       status: "error", timeLabel: "UNKNOWN"          },
+  { label: "Provider proceeds with 30–40% of longitudinal record — clinical risk", status: "error", timeLabel: "POS gap"          },
+  { label: "Outcome: 75–90 min at POS · prior data 30–90 days later · 30–40% completeness", status: "error", timeLabel: "Incomplete" },
+];
+
+const RFID_STEPS = [
+  { label: "RFID card tapped at reader",                             status: "ok", realSec: 0  },
+  { label: "Token decrypted — member identity verified",             status: "ok", realSec: 2  },
+  { label: "FHIR R4 queries fired to 9 payer sources in parallel",  status: "ok", realSec: 3  },
+  { label: "Records aggregated and deduplicated",                    status: "ok", realSec: 5  },
+  { label: "Medication cross-check across all plans",               status: "ok", realSec: 7  },
+  { label: "All allergy alerts surfaced — including prior plans",   status: "ok", realSec: 9  },
+  { label: "Longitudinal record assembled, advance directives loaded", status: "ok", realSec: 11 },
+  { label: "100% complete — provider ready in 12 seconds",          status: "ok", realSec: 12 },
+];
+
+const COMPARISON = [
+  { metric: "Time to Eligibility (current plan)", manual: "75–90 min total (22+ min avg hold + 12 min verification + 15 min entry)", rfid: "12 seconds",            delta: "~450× faster" },
+  { metric: "Prior Plan History at POS",          manual: "NOT available — records request: 15–30 business days; ~12% never respond", rfid: "Instant — all 9 plans", delta: "Weeks → 12 sec" },
+  { metric: "Data Completeness at POS",           manual: "30–40% (current plan only; prior Rx, labs, Dx: zero visibility)",          rfid: "100%",                  delta: "+60–70pp" },
+  { metric: "Undisclosed Allergy Risk",           manual: "~0.4% of plan transitions — undisclosed serious allergy at POS",           rfid: "All plans flagged instantly", delta: "Zero blind spots" },
+  { metric: "Missed Drug Interactions",           manual: "~8% of 5+ Rx patients — ≥1 clinically significant interaction missed",     rfid: "Cross-plan check — all Rx", delta: "Near-zero risk" },
+  { metric: "Duplicate Lab / Imaging Cost",       manual: "~$340–$520/episode when prior labs unknown — avoidable redundancy",        rfid: "Prior results visible at POS", delta: "Avoidable cost" },
+  { metric: "Manual Data Entry Error Rate",       manual: "~15 fields · ~17% of entries have ≥1 error · demographics mismatches",    rfid: "Zero manual entry",     delta: "100% elimination" },
+  { metric: "Payer Hold Time per Call",           manual: "22+ min avg/call · typically 1–3 calls · occasional dropped calls",       rfid: "Zero calls",            delta: ">90% time reduction" },
+  { metric: "HEDIS Gap Visibility at Enrollment", manual: "~65% of member's prior HEDIS gaps unknown at new plan enrollment",         rfid: "All gaps surfaced at POS", delta: "Full gap visibility" },
+  { metric: "Duplicate PA Requests",             manual: "~15% of specialty drug PAs are duplicates — prior PA status unknown",      rfid: "All active PAs shown",  delta: "Zero rework" },
+  { metric: "Advance Directives",                manual: "Not retrieved — provider may act against member's documented wishes",       rfid: "Displayed immediately", delta: "Safety & compliance" },
+  { metric: "Payer Sources Queried",             manual: "1 (current plan only)",                                                    rfid: "9 sources in parallel", delta: "9× coverage" },
+];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DESIGN TOKENS
+// ─────────────────────────────────────────────────────────────────────────────
+
+const T = {
+  bg:        "#0A1929",
+  surface:   "#102236",
+  card:      "#16293F",
+  border:    "rgba(0,190,188,0.16)",
+  borderHov: "rgba(0,190,188,0.5)",
+  teal:      "#00BEBC",
+  tealFade:  "rgba(0,190,188,0.10)",
+  green:     "#2ECC87",
+  greenFade: "rgba(46,204,135,0.10)",
+  red:       "#FF5B5B",
+  redFade:   "rgba(255,91,91,0.09)",
+  amber:     "#FFAB45",
+  amberFade: "rgba(255,171,69,0.10)",
+  blue:      "#4FACFE",
+  purple:    "#A78BFA",
+  pink:      "#F472B6",
+  text:      "#DFF0F8",
+  muted:     "#8FBCD4",
+  mono:      "'JetBrains Mono', 'Fira Code', monospace",
+  font:      "'Inter', system-ui, -apple-system, sans-serif",
+};
+
+const RISK_C = { High: T.red, Medium: T.amber, Low: T.green };
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SMALL SHARED COMPONENTS
+// ─────────────────────────────────────────────────────────────────────────────
+
+function Badge({ label, color, bg }) {
+  return (
+    <span style={{
+      fontSize: 13, fontWeight: 700, padding: "5px 12px", borderRadius: 20,
+      background: bg || (color + "22"), color: color || T.teal, letterSpacing: "0.5px",
+    }}>
+      {label}
+    </span>
+  );
+}
+
+function SectionCard({ title, items, color, icon }) {
+  if (!items || items.length === 0) return null;
+  return (
+    <div style={{
+      background: T.card, border: `1px solid ${T.border}`, borderRadius: 12, padding: 26,
+    }}>
+      <div style={{ fontSize: 15, color: T.muted, marginBottom: 12, display: "flex", alignItems: "center", gap: 5 }}>
+        {icon && <span>{icon}</span>} {title}
+      </div>
+      {items.map((item, i) => (
+        <div key={i} style={{
+          display: "flex", gap: 9, padding: "5px 0",
+          borderBottom: i < items.length - 1 ? `1px solid rgba(255,255,255,0.04)` : "none",
+        }}>
+          <span style={{ color: color, flexShrink: 0, marginTop: 1 }}>›</span>
+          <span style={{ fontSize: 15, color: T.text, lineHeight: 1.65 }}>{item}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function AlertBanner({ children, color }) {
+  return (
+    <div style={{
+      background: color + "11", border: `1px solid ${color}44`, borderLeft: `3px solid ${color}`,
+      borderRadius: 8, padding: "12px 16px", fontSize: 15, color: color, marginBottom: 12,
+    }}>
+      {children}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TAB 1 — INTEROP PORTAL (LIVE JOURNEY)
+// ─────────────────────────────────────────────────────────────────────────────
+
+function InteropPortal() {
+  const [queryCount, setQueryCount] = useState(184721);
+  const [journeyMember, setJourneyMember] = useState(MEMBERS[1]);
+  const [activeStep, setActiveStep] = useState(-1);
+  const [running, setRunning] = useState(false);
+  const timerRef = useRef(null);
+
+  useEffect(() => {
+    const t = setInterval(() => setQueryCount(c => c + Math.floor(Math.random() * 14) + 4), 900);
+    return () => clearInterval(t);
+  }, []);
+
+  const buildJourney = (m) => {
+    const hasPrior = m.priorPlans && m.priorPlans.length > 0;
+    const steps = [
+      {
+        title: "Member Arrives at Provider Office",
+        from: "member", to: "provider", type: "arrival",
+        msg: `${m.name} presents for a clinical visit`,
+        fhir: null, completeness: 0,
+        note: `${m.name} (${m.age}y ${m.sex}, ${m.location}) arrives at the provider office. Currently enrolled in ${m.plan} (${m.planType}). ${hasPrior ? `Prior plan(s) on record: ${m.priorPlans.join(", ")}.` : "No prior health plan history on file."} ${m.advDir ? `Advance directive on file: ${m.advDir}.` : ""}`,
+      },
+      {
+        title: "Provider Requests Member ID & Current Eligibility",
+        from: "provider", to: "currentPlan", type: "request",
+        msg: "Eligibility verification + Member ID lookup",
+        fhir: "X12 270/271 · FHIR Patient/$member-match",
+        completeness: 20,
+        note: `Provider submits eligibility check to ${m.plan}. Traditional route: call payer eligibility line, avg 22-minute hold. With HealthAccess Card RFID token (${m.rfid}): automated FHIR request fires in milliseconds. No hold, no clipboard, no manual entry.`,
+      },
+      {
+        title: `${m.plan} Responds — Current Eligibility & Data`,
+        from: "currentPlan", to: "provider", type: "response",
+        msg: `FHIR Bundle: eligibility, ${m.dx.slice(0,2).join(", ")}, ${m.rx.slice(0,1).join(", ")}`,
+        fhir: "FHIR R4: ExplanationOfBenefit + Patient + MedicationRequest + Condition",
+        completeness: 38,
+        note: `${m.plan} returns current-plan data: eligibility status, active diagnoses (${m.dx.slice(0,2).join("; ")}), current medications (${m.rx.slice(0,2).join("; ")}), and ${m.careGaps.length} HEDIS care gap(s). This covers ONLY the current plan period — prior plan history is NOT included here.`,
+        alert: m.careGaps.length > 0 ? `⚠ ${m.careGaps.length} care gap(s) flagged: ${m.careGaps[0]}` : null,
+        alertType: "warn",
+      },
+      {
+        title: "Provider Requests Full Prior History via HealthAccess Engine",
+        from: "provider", to: "engine", type: "request",
+        msg: `Cross-plan history request — RFID token: ${m.rfid}`,
+        fhir: "SMART on FHIR · CDS Hooks · RFID token decryption",
+        completeness: 38,
+        note: `Provider taps the HealthAccess Card. Simplify Connect1 HealthAccess Engine decrypts the RFID token and fires parallel FHIR R4 queries to all known sources simultaneously — no phone calls, no hold time, no manual requests. ${hasPrior ? `Querying ${m.priorPlans.length} prior plan(s) + CMS Blue Button 2.0 + TEFCA + CommonWell.` : "Querying CMS Blue Button 2.0 + TEFCA + CommonWell."}`,
+      },
+      ...(hasPrior ? [
+        {
+          title: `Query Prior Plan: ${m.priorPlans[0]}`,
+          from: "engine", to: "priorPlan", type: "request",
+          msg: `Payer-to-Payer API: POST /Patient/$member-match → ${m.priorPlans[0]}`,
+          fhir: "CMS-9115-F Payer-to-Payer FHIR R4",
+          completeness: 38,
+          note: `HealthAccess Engine sends a FHIR Payer-to-Payer request to ${m.priorPlans[0]}. CMS mandates a 1 business-day response SLA. Request covers: all claims, diagnoses, Rx, PA decisions, and care summaries from the ${m.priorPlans[0]} enrollment period. Each prior plan is queried individually — no single request covers all history.`,
+        },
+        {
+          title: `${m.priorPlans[0]} Responds — Prior History Received`,
+          from: "priorPlan", to: "engine", type: "response",
+          msg: `FHIR Bundle: ${m.priorDx.slice(0,2).join(" · ")}`,
+          fhir: "FHIR R4 Bundle: Condition + MedicationRequest + Procedure + AllergyIntolerance",
+          completeness: 65,
+          note: `${m.priorPlans[0]} supplies its era data: ${m.priorDx.join(". ")}. This history was previously invisible to ${m.plan}. Cross-plan medication data now enables contraindication checks and disease trajectory tracking that was impossible with current plan data alone.`,
+          alert: m.allergies.length > 0 ? `⚠ Cross-plan allergy alert: ${m.allergies[0]} — previously unknown to ${m.plan}` : null,
+          alertType: "warn",
+        },
+      ] : []),
+      {
+        title: "CMS Blue Button 2.0 Supplies Federal Claims Data",
+        from: "cms", to: "engine", type: "response",
+        msg: `Medicare Part A/B + Part D Rx history ${m.age >= 65 ? "(Medicare eligible)" : "(Medicaid/CHIP data)"}`,
+        fhir: "CMS Blue Button 2.0 FHIR API v2 · GET /v1/fhir/ExplanationOfBenefit",
+        completeness: 84,
+        note: `${m.age >= 65 ? `CMS Blue Button 2.0 returns Medicare FFS claims for ${m.name} (age ${m.age}): Part A hospitalizations, Part B outpatient visits, Part D prescription fills. Real-time API — no hold, instant response.` : `CMS supplies Medicaid/CHIP encounter data and state plan data for ${m.name}. Federal claims provide a baseline layer that no single commercial plan can supply.`}`,
+      },
+      {
+        title: "HealthAccess Engine: Aggregate, Deduplicate & Surface Alerts",
+        from: "engine", to: "engine", type: "process",
+        msg: "Deduplication · conflict resolution · allergy cross-check · care gap identification",
+        fhir: "Internal FHIR R4 consolidation + NLP + Da Vinci IG rules engine",
+        completeness: 95,
+        note: `Engine removes duplicate diagnoses across plans, resolves conflicting medication dates, cross-checks ${m.allergies.length} allergy flag(s) against all plan histories, surfaces ${m.careGaps.length} HEDIS care gap(s), identifies SDOH flags (${m.sdoh.length > 0 ? m.sdoh[0] : "none"}), and calculates longitudinal disease trajectory. ${m.advDir ? `Advance directive loaded: ${m.advDir}.` : ""} Critical safety alerts are prioritized to the top of the clinical view.`,
+      },
+      {
+        title: "Provider Receives 100% Complete Longitudinal Record",
+        from: "engine", to: "provider", type: "complete",
+        msg: "Complete record · allergy alerts · care gaps · advance directives — ready in 12 seconds",
+        fhir: "FHIR R4 Consolidated Bundle — all sources merged",
+        completeness: 100,
+        note: `Provider now sees the full picture: ${m.dx.length} diagnoses (including prior-plan origin), ${m.rx.length} medications verified cross-plan, ${m.allergies.length} allergy flag(s), ${m.careGaps.length} care gap(s), SDOH context, ${hasPrior ? "longitudinal history from " + m.priorPlans.join(" + ") + ", " : ""}CMS Medicare/Medicaid data${m.advDir ? ", and advance directive on file" : ""}. All in 12 seconds vs 75–90 minutes manually.`,
+        alert: `✓ 100% complete · ${m.dx.length} Dx · ${m.rx.length} Rx · ${m.careGaps.length} care gaps · ${m.allergies.length} allergies verified across all plans`,
+        alertType: "ok",
+      },
+    ];
+    return steps;
+  };
+
+  const journey = buildJourney(journeyMember);
+
+  const runJourney = () => {
+    setRunning(true);
+    setActiveStep(0);
+    let s = 0;
+    timerRef.current = setInterval(() => {
+      s++;
+      if (s >= journey.length) { clearInterval(timerRef.current); setRunning(false); return; }
+      setActiveStep(s);
+    }, 2000);
+  };
+
+  const reset = () => { clearInterval(timerRef.current); setActiveStep(-1); setRunning(false); };
+  useEffect(() => { reset(); }, [journeyMember.id]);
+
+  const ACTOR_CLR = { member: "#00BEBC", provider: "#4FACFE", currentPlan: "#2ECC87", engine: "#A78BFA", priorPlan: "#FFAB45", cms: "#00C6C2" };
+  const ACTOR_LBL = { member: `🧑 ${journeyMember.name}`, provider: "🏥 Provider", currentPlan: `🔵 ${journeyMember.plan}`, engine: "🟣 HealthAccess Engine", priorPlan: `🟡 ${journeyMember.priorPlans?.[0] || "Prior Plan"}`, cms: "🟢 CMS Blue Button 2.0" };
+  const TYPE_CLR  = { request: "#4FACFE", response: "#2ECC87", process: "#A78BFA", arrival: "#00BEBC", complete: "#2ECC87" };
+  const TYPE_LBL  = { request: "REQUEST", response: "RESPONSE", process: "INTERNAL", arrival: "ARRIVAL", complete: "COMPLETE ✓" };
+
+  const curStep = activeStep >= 0 && activeStep < journey.length ? journey[activeStep] : null;
+
+  const responseTimes = [
+    { src: journeyMember.plan, ms: 800, color: T.green },
+    { src: "CMS Blue Button 2.0", ms: 700, color: "#00C6C2" },
+    { src: journeyMember.priorPlans?.[0] || "Prior Plan", ms: 1100, color: T.amber },
+    { src: "TEFCA Network", ms: 1800, color: T.red },
+    { src: "CommonWell", ms: 1500, color: T.purple },
+    { src: "HealthAccess Engine", ms: 300, color: T.teal },
+  ];
+
+  return (
+    <div style={{ padding: 26, maxWidth: 1280 }}>
+      {/* Metrics row */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px,1fr))", gap: 16, marginBottom: 28 }}>
+        {[
+          { label: "Live Queries",        val: queryCount.toLocaleString(), color: T.teal   },
+          { label: "Connected Sources",   val: "9",                         color: T.green  },
+          { label: "Active Standards",    val: "10",                        color: T.blue   },
+          { label: "Avg Latency",         val: "1.17s",                     color: T.amber  },
+          { label: "Members Reachable",   val: "490M+",                     color: T.purple },
+          { label: "CMS Rules Active",    val: "6",                         color: T.pink   },
+        ].map(m => (
+          <div key={m.label} style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 12, padding: "15px 18px" }}>
+            <div style={{ fontSize: 28, fontWeight: 800, color: m.color, fontVariantNumeric: "tabular-nums" }}>{m.val}</div>
+            <div style={{ fontSize: 14, color: T.muted, marginTop: 5 }}>{m.label}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Journey section */}
+      <div style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 16, padding: 24, marginBottom: 24 }}>
+        {/* Journey header + controls */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 14, marginBottom: 22 }}>
+          <div>
+            <div style={{ fontSize: 21, fontWeight: 800, color: T.text }}>⚡ Live Interoperability Journey</div>
+            <div style={{ fontSize: 14, color: T.muted, marginTop: 5 }}>Member → Provider → Current Plan → Prior Plans → HealthAccess Engine → Complete Record</div>
+          </div>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+            <select value={journeyMember.id} onChange={e => setJourneyMember(MEMBERS.find(m => m.id === e.target.value))}
+              style={{ padding: "10px 14px", borderRadius: 8, background: T.surface, border: `1px solid ${T.border}`, color: T.text, fontSize: 14, cursor: "pointer", minWidth: 220 }}>
+              {MEMBERS.map(m => <option key={m.id} value={m.id}>{m.id} · {m.name} · {m.plan}</option>)}
+            </select>
+            <button onClick={runJourney} disabled={running} style={{ padding: "10px 24px", borderRadius: 8, background: T.teal, border: "none", color: "#000", fontSize: 15, fontWeight: 800, cursor: running ? "not-allowed" : "pointer", opacity: running ? 0.6 : 1 }}>
+              ▶ Run Journey
+            </button>
+            <button onClick={reset} style={{ padding: "10px 18px", borderRadius: 8, background: "transparent", border: `1px solid ${T.border}`, color: T.muted, fontSize: 14, cursor: "pointer" }}>
+              ↺ Reset
+            </button>
+          </div>
+        </div>
+
+        {/* Actor legend */}
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 20 }}>
+          {Object.entries(ACTOR_LBL).map(([k, v]) => (
+            <span key={k} style={{ fontSize: 13, fontWeight: 600, padding: "4px 12px", borderRadius: 20, background: ACTOR_CLR[k] + "18", color: ACTOR_CLR[k], border: `1px solid ${ACTOR_CLR[k]}44` }}>{v}</span>
+          ))}
+        </div>
+
+        {/* Two-column: steps + notes */}
+        <div style={{ display: "flex", gap: 22, flexWrap: "wrap" }}>
+          {/* Steps */}
+          <div style={{ flex: 1.5, minWidth: 300 }}>
+            {journey.map((step, i) => {
+              const on = activeStep >= i;
+              const cur = activeStep === i;
+              const fc = TYPE_CLR[step.type];
+              return (
+                <div key={i} style={{ display: "flex", gap: 14, marginBottom: 14, opacity: activeStep === -1 ? 0.5 : on ? 1 : 0.18, transition: "opacity 0.4s" }}>
+                  {/* Timeline */}
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 36, flexShrink: 0 }}>
+                    <div style={{ width: 34, height: 34, borderRadius: "50%", background: on ? fc + "22" : T.surface, border: `2.5px solid ${on ? fc : T.border}`, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: cur ? `0 0 0 4px ${fc}33` : "none", transition: "all 0.3s", flexShrink: 0 }}>
+                      <span style={{ fontSize: 14, fontWeight: 800, color: on ? fc : T.muted }}>{i + 1}</span>
+                    </div>
+                    {i < journey.length - 1 && <div style={{ width: 2, flex: 1, minHeight: 18, background: on && activeStep > i ? fc + "55" : T.border, marginTop: 5, transition: "background 0.4s" }} />}
+                  </div>
+                  {/* Card */}
+                  <div style={{ flex: 1, background: on ? T.surface : "transparent", border: `1px solid ${on ? fc + "55" : T.border}`, borderRadius: 12, padding: "14px 18px", boxShadow: cur ? `0 0 16px ${fc}18` : "none", transition: "all 0.3s" }}>
+                    {/* Title + type badge */}
+                    <div style={{ display: "flex", gap: 9, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 8 }}>
+                      <span style={{ fontSize: 16, fontWeight: 800, color: on ? T.text : T.muted, flex: 1 }}>{step.title}</span>
+                      <span style={{ fontSize: 12, fontWeight: 700, padding: "3px 9px", borderRadius: 20, background: fc + "22", color: fc, border: `1px solid ${fc}44`, whiteSpace: "nowrap" }}>{TYPE_LBL[step.type]}</span>
+                    </div>
+                    {/* Actor pills */}
+                    {step.from !== step.to && (
+                      <div style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 9, flexWrap: "wrap" }}>
+                        <span style={{ fontSize: 14, fontWeight: 700, padding: "4px 12px", borderRadius: 8, background: ACTOR_CLR[step.from] + "20", color: ACTOR_CLR[step.from] }}>{ACTOR_LBL[step.from]}</span>
+                        <span style={{ color: fc, fontWeight: 800, fontSize: 18 }}>→</span>
+                        <span style={{ fontSize: 14, fontWeight: 700, padding: "4px 12px", borderRadius: 8, background: ACTOR_CLR[step.to] + "20", color: ACTOR_CLR[step.to] }}>{ACTOR_LBL[step.to]}</span>
+                      </div>
+                    )}
+                    {step.from === step.to && (
+                      <div style={{ fontSize: 14, color: T.purple, fontWeight: 700, marginBottom: 9 }}>⚙ {ACTOR_LBL[step.from]} — internal processing</div>
+                    )}
+                    {/* Message */}
+                    <div style={{ fontSize: 14, color: on ? "#8FBCD4" : T.border, fontStyle: "italic", marginBottom: on && step.fhir ? 8 : 0 }}>{step.msg}</div>
+                    {/* FHIR badge */}
+                    {on && step.fhir && (
+                      <div style={{ fontFamily: T.mono, fontSize: 13, color: T.muted, background: T.card, borderRadius: 6, padding: "4px 10px", display: "inline-block", marginBottom: 10, lineHeight: 1.5 }}>{step.fhir}</div>
+                    )}
+                    {/* Data completeness bar */}
+                    {on && step.completeness > 0 && (
+                      <div style={{ marginTop: 10 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 5 }}>
+                          <span style={{ fontSize: 13, color: T.muted }}>Data completeness</span>
+                          <span style={{ fontSize: 15, fontWeight: 800, color: step.completeness === 100 ? T.green : T.amber }}>{step.completeness}%</span>
+                        </div>
+                        <div style={{ height: 8, background: T.card, borderRadius: 4, overflow: "hidden" }}>
+                          <div style={{ height: 8, borderRadius: 4, background: step.completeness === 100 ? `linear-gradient(90deg, ${T.teal}, ${T.green})` : T.amber, width: `${step.completeness}%`, transition: "width 1s ease" }} />
+                        </div>
+                      </div>
+                    )}
+                    {/* Alert */}
+                    {on && step.alert && (
+                      <div style={{ marginTop: 10, fontSize: 14, lineHeight: 1.6, color: step.alertType === "ok" ? T.green : T.amber, background: (step.alertType === "ok" ? T.green : T.amber) + "12", border: `1px solid ${(step.alertType === "ok" ? T.green : T.amber)}44`, borderRadius: 8, padding: "8px 12px" }}>
+                        {step.alert}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Notes panel */}
+          <div style={{ flex: 1, minWidth: 260 }}>
+            {curStep ? (
+              <div style={{ background: T.surface, border: `2px solid ${TYPE_CLR[curStep.type]}55`, borderRadius: 14, padding: 20, marginBottom: 18, position: "sticky", top: 10 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: TYPE_CLR[curStep.type], marginBottom: 8 }}>
+                  📋 Step {activeStep + 1} of {journey.length} — {TYPE_LBL[curStep.type]}
+                </div>
+                <div style={{ fontSize: 16, fontWeight: 800, color: T.text, marginBottom: 12, lineHeight: 1.4 }}>{curStep.title}</div>
+                <div style={{ fontSize: 15, color: T.text, lineHeight: 1.7 }}>{curStep.note}</div>
+                {/* Mini bar chart — journey progress */}
+                <div style={{ marginTop: 18, borderTop: `1px solid ${T.border}`, paddingTop: 16 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: T.muted, marginBottom: 12 }}>Data completeness — all steps</div>
+                  <svg viewBox="0 0 220 90" style={{ width: "100%" }}>
+                    {journey.map((s, di) => {
+                      const bH = (s.completeness / 100) * 64;
+                      const bW = Math.floor(210 / journey.length) - 4;
+                      const x = di * (210 / journey.length) + 5;
+                      const isOn = di <= activeStep;
+                      return (
+                        <g key={di}>
+                          <rect x={x} y={72 - bH} width={bW} height={bH} rx={3}
+                            fill={isOn ? (s.completeness === 100 ? T.green : T.amber) : T.border} opacity={isOn ? 1 : 0.25} />
+                          <text x={x + bW / 2} y={82} textAnchor="middle" fill={T.muted} fontSize={7}>{di + 1}</text>
+                          {isOn && s.completeness > 0 && (
+                            <text x={x + bW / 2} y={72 - bH - 3} textAnchor="middle" fill={s.completeness === 100 ? T.green : T.amber} fontSize={7} fontWeight="bold">{s.completeness}</text>
+                          )}
+                        </g>
+                      );
+                    })}
+                    <line x1={0} y1={72} x2={220} y2={72} stroke={T.border} strokeWidth={0.5} />
+                    <text x={0} y={88} fill={T.muted} fontSize={7}>Step →</text>
+                    <text x={190} y={88} fill={T.muted} fontSize={7}>% complete</text>
+                  </svg>
+                </div>
+              </div>
+            ) : (
+              <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: 14, padding: 20, marginBottom: 18 }}>
+                <div style={{ fontSize: 16, fontWeight: 800, color: T.text, marginBottom: 12 }}>📋 How this journey works</div>
+                <div style={{ fontSize: 15, color: T.muted, lineHeight: 1.7, marginBottom: 16 }}>
+                  Select any of the 15 members and click <strong style={{ color: T.teal }}>Run Journey</strong> to watch the live FHIR interoperability flow step by step — from the moment the member walks into the provider's office to a 100% complete longitudinal record.
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  {[["🧑","Member arrives at provider"],["🏥","Provider requests current plan eligibility"],["🔵","Current plan returns eligibility & data"],["🟣","HealthAccess Engine queries prior plans"],["🟡","Prior plan returns historical data"],["🟢","CMS Blue Button 2.0 adds federal claims"],["⚙️","Engine aggregates, deduplicates & alerts"],["✅","Provider gets 100% complete record — 12 sec"]].map(([icon, label], i) => (
+                    <div key={i} style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+                      <span style={{ fontSize: 16 }}>{icon}</span>
+                      <span style={{ fontSize: 15, color: T.muted, lineHeight: 1.5 }}>{label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Response time chart */}
+            <div style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 14, padding: 20 }}>
+              <div style={{ fontSize: 16, fontWeight: 800, color: T.text, marginBottom: 16 }}>Response Times by Source</div>
+              {responseTimes.map((r, i) => (
+                <div key={i} style={{ marginBottom: 14 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 5 }}>
+                    <span style={{ fontSize: 14, color: T.text }}>{r.src}</span>
+                    <span style={{ fontSize: 14, fontWeight: 700, color: r.color, fontFamily: T.mono }}>{r.ms}ms</span>
+                  </div>
+                  <div style={{ height: 9, background: T.border, borderRadius: 5 }}>
+                    <div style={{ height: 9, borderRadius: 5, background: r.color, width: `${(r.ms / 2000) * 100}%` }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Charts + Standards row */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px,1fr))", gap: 20 }}>
+        {/* Data by source */}
+        <div style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 14, padding: 24 }}>
+          <div style={{ fontSize: 18, fontWeight: 800, color: T.text, marginBottom: 5 }}>Data by Source</div>
+          <div style={{ fontSize: 14, color: T.muted, marginBottom: 18 }}>% of full longitudinal record contributed</div>
+          {[{ src: "Current Plan", pct: 40, color: T.green }, { src: "Prior Plan(s)", pct: 32, color: T.amber }, { src: "CMS Medicare/Medicaid", pct: 18, color: "#00C6C2" }, { src: "HIE (TEFCA / CommonWell)", pct: 10, color: T.purple }].map((d, i) => (
+            <div key={i} style={{ marginBottom: 16 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                <span style={{ fontSize: 15, color: T.text }}>{d.src}</span>
+                <span style={{ fontSize: 16, fontWeight: 800, color: d.color }}>{d.pct}%</span>
+              </div>
+              <div style={{ height: 11, background: T.border, borderRadius: 6 }}>
+                <div style={{ height: 11, borderRadius: 6, background: d.color, width: `${d.pct}%` }} />
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Standards */}
+        <div style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 14, padding: 24 }}>
+          <div style={{ fontSize: 18, fontWeight: 800, color: T.text, marginBottom: 18 }}>Active Interop Standards</div>
+          {STANDARDS.map(s => (
+            <div key={s} style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 0", borderBottom: `1px solid rgba(255,255,255,0.05)` }}>
+              <span style={{ width: 9, height: 9, borderRadius: "50%", background: T.green, flexShrink: 0, display: "inline-block" }} />
+              <span style={{ fontSize: 15, color: T.text }}>{s}</span>
+            </div>
+          ))}
+        </div>
+
+        {/* CMS compliance */}
+        <div style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 14, padding: 24 }}>
+          <div style={{ fontSize: 18, fontWeight: 800, color: T.text, marginBottom: 18 }}>CMS Compliance</div>
+          {CMS_RULES.map(r => (
+            <div key={r} style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "8px 0", borderBottom: `1px solid rgba(255,255,255,0.05)`, fontSize: 15, color: T.text, lineHeight: 1.5 }}>
+              <span style={{ color: T.teal, flexShrink: 0, marginTop: 2 }}>✓</span> {r}
+            </div>
+          ))}
+          <div style={{ marginTop: 18, padding: "12px 16px", background: T.teal + "12", borderRadius: 10, border: `1px solid ${T.teal}33` }}>
+            <div style={{ fontSize: 15, color: T.teal, fontWeight: 700 }}>● All 6 CMS mandates active and compliant</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TAB 2 — MEMBER RECORDS
+// ─────────────────────────────────────────────────────────────────────────────
+
+function MemberRecords() {
+  const [search,      setSearch]      = useState("");
+  const [riskFilter,  setRiskFilter]  = useState("All");
+  const [selected,    setSelected]    = useState(null);
+
+  const filtered = MEMBERS.filter(m =>
+    (riskFilter === "All" || m.risk === riskFilter) &&
+    (m.name.toLowerCase().includes(search.toLowerCase()) ||
+     m.id.toLowerCase().includes(search.toLowerCase()) ||
+     m.plan.toLowerCase().includes(search.toLowerCase()))
+  );
+
+  if (selected) {
+    const m = selected;
+    return (
+      <div style={{ padding: "20px" }}>
+        <button
+          onClick={() => setSelected(null)}
+          style={{
+            background: "none", border: `1px solid ${T.border}`, color: T.teal,
+            borderRadius: 7, padding: "7px 16px", cursor: "pointer", fontSize: 16, marginBottom: 18,
+          }}
+        >
+          ← All members
+        </button>
+
+        {/* Header card */}
+        <div style={{
+          background: T.card, border: `1px solid ${T.border}`, borderRadius: 14,
+          padding: 18, marginBottom: 14, display: "flex", justifyContent: "space-between",
+          alignItems: "flex-start", flexWrap: "wrap", gap: 18,
+        }}>
+          <div style={{ flex: 1, minWidth: 200 }}>
+            <div style={{ fontSize: 24, fontWeight: 800, color: T.text }}>{m.name}</div>
+            <div style={{ fontSize: 15, color: T.muted, marginTop: 3 }}>
+              {m.age}y {m.sex} · {m.location} · {m.plan} · {m.planType}
+            </div>
+            {m.notes && <AlertBanner color={T.amber}>⚠ {m.notes}</AlertBanner>}
+            {m.advDir && <AlertBanner color={T.red}>⚠ Advance Directive: {m.advDir}</AlertBanner>}
+          </div>
+          <div style={{ textAlign: "right" }}>
+            <div style={{ fontSize: 14, color: T.muted, marginBottom: 7 }}>RFID Health Card Token</div>
+            <div style={{ fontSize: 23, fontWeight: 800, color: T.teal, fontFamily: T.mono }}>{m.rfid}</div>
+            <div style={{ marginTop: 8 }}>
+              <Badge label={`${m.risk} Risk`} color={RISK_C[m.risk]} />
+            </div>
+          </div>
+        </div>
+
+        {/* Detail grid */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 12 }}>
+          <SectionCard title="Diagnoses"          icon="🩺" items={m.dx}         color={T.blue}   />
+          <SectionCard title="Medications"         icon="💊" items={m.rx}         color={T.green}  />
+          <SectionCard title="Allergies"           icon="⚠️" items={m.allergies}  color={T.red}    />
+          <SectionCard title="Recent Labs"         icon="🔬" items={m.labs}       color={T.purple} />
+          <SectionCard title="Care Gaps"           icon="📋" items={m.careGaps}   color={T.amber}  />
+          <SectionCard title="SDOH Flags"          icon="🏘" items={m.sdoh}       color={T.pink}   />
+          <SectionCard
+            title="Cross-Plan History"
+            icon="🔗"
+            items={[...m.priorPlans, ...m.priorDx]}
+            color={T.teal}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ padding: "20px" }}>
+      {/* Filters */}
+      <div style={{ display: "flex", gap: 18, marginBottom: 18, flexWrap: "wrap" }}>
+        <input
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          placeholder="Search name, ID, or plan..."
+          style={{
+            flex: 1, minWidth: 180, background: T.card, border: `1px solid ${T.border}`,
+            borderRadius: 8, padding: "12px 16px", color: T.text, fontSize: 16, outline: "none",
+          }}
+        />
+        {["All", "High", "Medium"].map(r => (
+          <button
+            key={r}
+            onClick={() => setRiskFilter(r)}
+            style={{
+              padding: "7px 14px", borderRadius: 8, cursor: "pointer", fontSize: 15,
+              border: `1px solid ${riskFilter === r ? (RISK_C[r] || T.teal) : T.border}`,
+              background: riskFilter === r ? (RISK_C[r] || T.teal) + "22" : "transparent",
+              color: riskFilter === r ? (RISK_C[r] || T.teal) : T.muted,
+            }}
+          >
+            {r !== "All" ? `${r} Risk` : "All"}
+          </button>
+        ))}
+      </div>
+
+      {/* Cards */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: 12 }}>
+        {filtered.map(m => (
+          <div
+            key={m.id}
+            onClick={() => setSelected(m)}
+            style={{
+              background: T.card, border: `1px solid ${T.border}`, borderRadius: 12,
+              padding: 26, cursor: "pointer",
+            }}
+            onMouseEnter={e => e.currentTarget.style.borderColor = T.borderHov}
+            onMouseLeave={e => e.currentTarget.style.borderColor = T.border}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 7 }}>
+              <span style={{ fontSize: 14, color: T.muted, fontFamily: T.mono }}>{m.id}</span>
+              <Badge label={m.risk} color={RISK_C[m.risk]} />
+            </div>
+            <div style={{ fontSize: 18, fontWeight: 700, color: T.text }}>{m.name}</div>
+            <div style={{ fontSize: 15, color: T.muted, marginTop: 2 }}>{m.age}y {m.sex} · {m.location}</div>
+            <div style={{ fontSize: 15, color: T.blue, marginTop: 5 }}>{m.plan}</div>
+            <div style={{ marginTop: 9, display: "flex", flexWrap: "wrap", gap: 5 }}>
+              {m.dx.slice(0, 2).map((d, i) => (
+                <span key={i} style={{
+                  fontSize: 13, background: T.surface, color: T.muted,
+                  padding: "2px 7px", borderRadius: 10,
+                }}>
+                  {d.split("(")[0].trim().split(" ").slice(0, 3).join(" ")}
+                </span>
+              ))}
+            </div>
+            <div style={{ marginTop: 9, fontSize: 14, color: T.teal, display: "flex", alignItems: "center", gap: 5 }}>
+              <span>◈</span>
+              <span style={{ fontFamily: T.mono }}>{m.rfid}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TAB 3 — HEALTHACCESS ENGINE
+// ─────────────────────────────────────────────────────────────────────────────
+
+function HealthAccessEngine() {
+  const [query,    setQuery]    = useState("");
+  const [loading,  setLoading]  = useState(false);
+  const [result,   setResult]   = useState(null);
+  const [log,      setLog]      = useState([]);
+  const [noMatch,  setNoMatch]  = useState(false);
+
+  const runQuery = (q = query) => {
+    if (!q.trim()) return;
+    const match = MEMBERS.find(m =>
+      m.name.toLowerCase().includes(q.toLowerCase()) ||
+      m.id.toLowerCase() === q.toLowerCase() ||
+      m.rfid.toLowerCase().includes(q.toLowerCase())
+    );
+    setResult(null);
+    setLog([]);
+    setNoMatch(false);
+    setLoading(true);
+
+    const steps = [
+      "Authenticating provider token via SMART on FHIR...",
+      "Querying CMS Blue Button 2.0...",
+      "Querying Kaiser Permanente FHIR R4 endpoint...",
+      "Querying Humana Patient Access API...",
+      "Querying CareFirst BCBS FHIR endpoint...",
+      "Querying Cigna SMART on FHIR...",
+      "Querying Centene FHIR R4...",
+      "Querying TEFCA QHIN Network...",
+      "Querying CommonWell Alliance...",
+      "Deduplicating and normalizing records across sources...",
+      "Surfacing critical alerts, advance directives, SDOH flags...",
+      match ? "Consolidated longitudinal record ready." : "No match found across sources.",
+    ];
+
+    let i = 0;
+    const iv = setInterval(() => {
+      if (i < steps.length) {
+        setLog(prev => [...prev, steps[i]]);
+        i++;
+      } else {
+        clearInterval(iv);
+        setLoading(false);
+        if (match) setResult(match);
+        else setNoMatch(true);
+      }
+    }, 220);
+  };
+
+  return (
+    <div style={{ padding: "20px" }}>
+      {/* Search */}
+      <div style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 14, padding: 18, marginBottom: 18 }}>
+        <div style={{ fontSize: 16, color: T.muted, marginBottom: 14 }}>
+          Provider Point-of-Care Lookup — enter member name, ID, or RFID token
+        </div>
+        <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
+          <input
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            onKeyDown={e => e.key === "Enter" && runQuery()}
+            placeholder="e.g. Sarah Chen · M-002 · 7B3E-5A1D"
+            style={{
+              flex: 1, minWidth: 200, background: T.surface, border: `1px solid ${T.border}`,
+              borderRadius: 8, padding: "10px 14px", color: T.text, fontSize: 16, outline: "none",
+            }}
+          />
+          <button
+            onClick={() => runQuery()}
+            style={{
+              padding: "10px 20px", background: T.teal, color: "#0A1929",
+              border: "none", borderRadius: 8, cursor: "pointer", fontWeight: 800, fontSize: 16,
+            }}
+          >
+            Query All Sources
+          </button>
+        </div>
+        <div style={{ marginTop: 10, display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {MEMBERS.slice(0, 8).map(m => (
+            <button
+              key={m.id}
+              onClick={() => { setQuery(m.name); runQuery(m.name); }}
+              style={{
+                fontSize: 14, padding: "3px 9px", borderRadius: 6,
+                border: `1px solid ${T.border}`, background: "transparent",
+                color: T.muted, cursor: "pointer",
+              }}
+            >
+              {m.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Query log */}
+      {log.length > 0 && (
+        <div style={{
+          background: T.surface, border: `1px solid ${T.border}`, borderRadius: 10,
+          padding: "12px 16px", marginBottom: 16, fontFamily: T.mono, fontSize: 15,
+        }}>
+          {log.map((s, i) => (
+            <div key={i} style={{
+              color: i === log.length - 1 && !loading ? T.teal : T.muted,
+              padding: "2px 0", display: "flex", gap: 16,
+            }}>
+              <span style={{ color: i === log.length - 1 && !loading ? T.teal : T.green, flexShrink: 0 }}>
+                {loading && i === log.length - 1 ? "⟳" : "✓"}
+              </span>
+              {s}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* No match */}
+      {noMatch && (
+        <div style={{ color: T.amber, fontSize: 17, padding: "14px 0" }}>
+          No member found matching "{query}" — try a name, ID like M-001, or RFID token.
+        </div>
+      )}
+
+      {/* Result */}
+      {result && (() => {
+        const m = result;
+        const hasCritical = m.advDir || m.notes || m.allergies.length > 0;
+        return (
+          <div>
+            {hasCritical && (
+              <div style={{
+                background: T.redFade, border: `1px solid rgba(255,91,91,0.3)`,
+                borderRadius: 12, padding: 26, marginBottom: 14,
+              }}>
+                <div style={{ fontSize: 16, fontWeight: 700, color: T.red, marginBottom: 12 }}>
+                  ⚠ Critical Alerts — Surfaced from All Plans
+                </div>
+                {m.advDir && <div style={{ fontSize: 15, color: T.red, marginBottom: 7 }}>• {m.advDir}</div>}
+                {m.notes && <div style={{ fontSize: 15, color: T.amber, marginBottom: 7 }}>• {m.notes}</div>}
+                {m.allergies.map((a, i) => (
+                  <div key={i} style={{ fontSize: 15, color: T.amber }}>• Allergy: {a}</div>
+                ))}
+              </div>
+            )}
+
+            {/* Member header */}
+            <div style={{
+              background: T.card, border: `1px solid ${T.border}`, borderRadius: 14,
+              padding: 22, marginBottom: 14, display: "flex", justifyContent: "space-between",
+              flexWrap: "wrap", gap: 16, alignItems: "center",
+            }}>
+              <div>
+                <div style={{ fontSize: 23, fontWeight: 800, color: T.text }}>{m.name}</div>
+                <div style={{ fontSize: 15, color: T.muted, marginTop: 3 }}>
+                  {m.age}y {m.sex} · {m.plan} · {m.planType} · {m.location}
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 7, alignItems: "center" }}>
+                <Badge label={`${m.risk} Risk`} color={RISK_C[m.risk]} />
+                <Badge label="9 Sources Merged" color={T.teal} />
+                <Badge label="FHIR R4" color={T.blue} />
+              </div>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 12 }}>
+              <SectionCard title="Active Diagnoses"    icon="🩺" items={m.dx}                           color={T.blue}   />
+              <SectionCard title="Current Medications" icon="💊" items={m.rx}                           color={T.green}  />
+              <SectionCard title="Recent Labs"         icon="🔬" items={m.labs}                         color={T.purple} />
+              <SectionCard title="Care Gaps"           icon="📋" items={m.careGaps}                     color={T.amber}  />
+              <SectionCard title="SDOH Flags"          icon="🏘" items={m.sdoh}                         color={T.pink}   />
+              <SectionCard title="Cross-Plan History"  icon="🔗" items={[...m.priorPlans, ...m.priorDx]} color={T.teal} />
+            </div>
+          </div>
+        );
+      })()}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TAB 4 — RFID LIVE DEMO
+// ─────────────────────────────────────────────────────────────────────────────
+
+function RFIDDemo() {
+  const [phase,           setPhase]          = useState("idle");
+  const [manualIdx,       setManualIdx]       = useState(-1);
+  const [rfidIdx,         setRfidIdx]         = useState(-1);
+  const [manualElapsed,   setManualElapsed]   = useState(0);
+  const [rfidElapsed,     setRfidElapsed]     = useState(0);
+  const [showTable,       setShowTable]       = useState(false);
+  const [demoMember,      setDemoMember]      = useState(MEMBERS[14]);
+
+  const manualRef = useRef(null);
+  const rfidRef   = useRef(null);
+  const tickRef   = useRef(null);
+
+  const startDemo = () => {
+    setPhase("running");
+    setManualIdx(0);
+    setRfidIdx(0);
+    setManualElapsed(0);
+    setRfidElapsed(0);
+    setShowTable(false);
+
+    // Manual: one step every 1.8s (10 steps → ~18s real time representing ~75-90 min real world)
+    let mI = 0;
+    manualRef.current = setInterval(() => {
+      mI++;
+      setManualElapsed(mI);
+      setManualIdx(Math.min(mI, MANUAL_STEPS.length - 1));
+      if (mI >= MANUAL_STEPS.length - 1) clearInterval(manualRef.current);
+    }, 1800);
+
+    // RFID: one step every 0.5s (8 steps → ~4s)
+    let rI = 0;
+    rfidRef.current = setInterval(() => {
+      rI++;
+      setRfidElapsed(rI);
+      setRfidIdx(Math.min(rI, RFID_STEPS.length - 1));
+      if (rI >= RFID_STEPS.length - 1) clearInterval(rfidRef.current);
+    }, 500);
+
+    // Done after manual finishes
+    setTimeout(() => {
+      clearInterval(manualRef.current);
+      clearInterval(rfidRef.current);
+      setManualIdx(MANUAL_STEPS.length - 1);
+      setRfidIdx(RFID_STEPS.length - 1);
+      setPhase("done");
+      setTimeout(() => setShowTable(true), 600);
+    }, MANUAL_STEPS.length * 1800 + 800);
+  };
+
+  const reset = () => {
+    clearInterval(manualRef.current);
+    clearInterval(rfidRef.current);
+    clearInterval(tickRef.current);
+    setPhase("idle");
+    setManualIdx(-1);
+    setRfidIdx(-1);
+    setManualElapsed(0);
+    setRfidElapsed(0);
+    setShowTable(false);
+  };
+
+  const STATUS_COLOR = { ok: T.green, warn: T.amber, error: T.red, pending: T.muted };
+  const STATUS_ICON  = { ok: "✓", warn: "⚠", error: "✗", pending: "○" };
+
+  return (
+    <div style={{ padding: "20px" }}>
+      {/* Controls */}
+      <div style={{
+        background: T.card, border: `1px solid ${T.border}`, borderRadius: 14,
+        padding: 22, marginBottom: 50, display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center",
+      }}>
+        <div style={{ flex: 1, minWidth: 200 }}>
+          <div style={{ fontSize: 15, color: T.muted, marginBottom: 14 }}>Select demo member</div>
+          <select
+            value={demoMember.id}
+            onChange={e => { setDemoMember(MEMBERS.find(m => m.id === e.target.value)); reset(); }}
+            style={{
+              width: "100%", background: T.surface, border: `1px solid ${T.border}`,
+              borderRadius: 7, padding: "10px 14px", color: T.text, fontSize: 16, outline: "none",
+            }}
+          >
+            {MEMBERS.map(m => (
+              <option key={m.id} value={m.id}>{m.id} — {m.name} ({m.risk} Risk)</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <div style={{ fontSize: 14, color: T.muted, marginBottom: 7 }}>RFID Token</div>
+          <div style={{ fontFamily: T.mono, fontSize: 23, fontWeight: 800, color: T.teal }}>{demoMember.rfid}</div>
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          {phase === "idle" && (
+            <button
+              onClick={startDemo}
+              style={{
+                padding: "11px 24px", background: T.teal, color: "#0A1929",
+                border: "none", borderRadius: 9, cursor: "pointer", fontWeight: 800, fontSize: 17,
+              }}
+            >
+              ▶ Run Demo
+            </button>
+          )}
+          {phase !== "idle" && (
+            <button
+              onClick={reset}
+              style={{
+                padding: "11px 18px", background: "transparent", color: T.muted,
+                border: `1px solid ${T.border}`, borderRadius: 9, cursor: "pointer", fontSize: 16,
+              }}
+            >
+              ↺ Reset
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Side-by-side panels */}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 50 }}>
+        {/* Manual side */}
+        <div style={{
+          background: T.card, border: `1px solid rgba(255,91,91,0.3)`, borderRadius: 14, overflow: "hidden",
+        }}>
+          <div style={{
+            padding: "12px 16px", background: T.redFade, borderBottom: `1px solid rgba(255,91,91,0.2)`,
+            display: "flex", justifyContent: "space-between", alignItems: "center",
+          }}>
+            <div>
+              <div style={{ fontSize: 18, fontWeight: 800, color: T.red }}>Without RFID Card</div>
+              <div style={{ fontSize: 15, color: "#8FBCD4" }}>Manual · incomplete · slow</div>
+            </div>
+            {phase !== "idle" && manualIdx >= 0 && (
+              <div style={{ fontFamily: T.mono, fontSize: 20, color: T.red, fontWeight: 700, textAlign: "right" }}>
+                {MANUAL_STEPS[Math.min(manualIdx, MANUAL_STEPS.length - 1)].timeLabel}
+              </div>
+            )}
+          </div>
+          <div style={{ padding: 26 }}>
+            {MANUAL_STEPS.map((step, i) => {
+              const active = phase !== "idle" && i <= manualIdx;
+              return (
+                <div key={i} style={{
+                  display: "flex", gap: 16, padding: "12px 0",
+                  borderBottom: `1px solid rgba(255,255,255,0.03)`,
+                  opacity: phase === "idle" ? 0.35 : active ? 1 : 0.25,
+                  transition: "opacity 0.4s",
+                }}>
+                  <div style={{
+                    width: 28, height: 28, borderRadius: "50%", flexShrink: 0,
+                    background: active ? STATUS_COLOR[step.status] + "28" : T.surface,
+                    display: "flex", alignItems: "center", justifyContent: "center",
+                  }}>
+                    <span style={{ fontSize: 13, color: active ? STATUS_COLOR[step.status] : T.muted }}>
+                      {active ? STATUS_ICON[step.status] : "○"}
+                    </span>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 15, color: active ? T.text : T.muted }}>{step.label}</div>
+                    <div style={{ fontSize: 13, color: step.timeLabel === "30–90 DAYS" || step.timeLabel === "UNKNOWN" ? T.red : T.muted, fontWeight: step.timeLabel === "30–90 DAYS" ? 700 : 400 }}>{step.timeLabel || ""}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {phase === "done" && (
+            <div style={{ padding: "12px 16px", background: T.redFade, borderTop: `1px solid rgba(255,91,91,0.2)` }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: T.red }}>
+                Result: 30–40% data at POS · 75–90 min on-site · prior history 30–90 days later · clinical risk
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* RFID side */}
+        <div style={{
+          background: T.card, border: `1px solid rgba(46,204,135,0.3)`, borderRadius: 14, overflow: "hidden",
+        }}>
+          <div style={{
+            padding: "12px 16px", background: T.greenFade, borderBottom: `1px solid rgba(46,204,135,0.2)`,
+            display: "flex", justifyContent: "space-between", alignItems: "center",
+          }}>
+            <div>
+              <div style={{ fontSize: 18, fontWeight: 800, color: T.green }}>With RFID HealthAccess Card</div>
+              <div style={{ fontSize: 15, color: "#8FBCD4" }}>Token · FHIR R4 · 9 sources · 12 seconds</div>
+            </div>
+            {phase !== "idle" && (
+              <div style={{ fontFamily: T.mono, fontSize: 19, color: T.green, fontWeight: 700 }}>
+                {Math.min(rfidElapsed * 1.7, 12).toFixed(0)}s
+              </div>
+            )}
+          </div>
+          <div style={{ padding: 26 }}>
+            {RFID_STEPS.map((step, i) => {
+              const active = phase !== "idle" && i <= rfidIdx;
+              return (
+                <div key={i} style={{
+                  display: "flex", gap: 16, padding: "12px 0",
+                  borderBottom: `1px solid rgba(255,255,255,0.03)`,
+                  opacity: phase === "idle" ? 0.35 : active ? 1 : 0.25,
+                  transition: "opacity 0.4s",
+                }}>
+                  <div style={{
+                    width: 28, height: 28, borderRadius: "50%", flexShrink: 0,
+                    background: active ? T.green + "28" : T.surface,
+                    display: "flex", alignItems: "center", justifyContent: "center",
+                  }}>
+                    <span style={{ fontSize: 13, color: active ? T.green : T.muted }}>
+                      {active ? "✓" : "○"}
+                    </span>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 15, color: active ? T.text : T.muted }}>{step.label}</div>
+                    {step.realSec > 0 && (
+                      <div style={{ fontSize: 13, color: T.muted }}>{step.realSec}s actual</div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {rfidIdx >= RFID_STEPS.length - 1 && phase !== "idle" && (
+            <div style={{ padding: "12px 16px", background: T.greenFade, borderTop: `1px solid rgba(46,204,135,0.2)` }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: T.green }}>
+                Result: 100% data · 12 seconds · 9 sources · zero errors · zero calls
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Comparison table */}
+      {showTable && (
+        <div style={{
+          background: T.card, border: `1px solid ${T.border}`, borderRadius: 14, overflow: "hidden",
+        }}>
+          <div style={{ padding: "18px 24px", borderBottom: `1px solid ${T.border}` }}>
+            <div style={{ fontSize: 20, fontWeight: 800, color: T.text }}>Outcome Comparison</div>
+            <div style={{ fontSize: 15, color: "#8FBCD4", marginTop: 5 }}>
+              Demo member: {demoMember.name} · RFID {demoMember.rfid}
+            </div>
+          </div>
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 15 }}>
+              <thead>
+                <tr style={{ background: T.surface }}>
+                  {["Metric", "Without RFID Card", "With RFID HealthAccess Card", "Impact"].map((h, i) => (
+                    <th key={h} style={{
+                      padding: "14px 20px", textAlign: "left", fontWeight: 700, fontSize: 14,
+                      color: [T.text, T.red, T.green, T.teal][i],
+                      letterSpacing: "0.3px", whiteSpace: "nowrap",
+                    }}>
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {COMPARISON.map((row, i) => (
+                  <tr key={i} style={{
+                    borderBottom: `1px solid rgba(255,255,255,0.06)`,
+                    background: i % 2 === 0 ? "transparent" : "rgba(255,255,255,0.025)",
+                  }}>
+                    <td style={{ padding: "14px 20px", color: T.text, fontWeight: 700, fontSize: 15, minWidth: 200 }}>{row.metric}</td>
+                    <td style={{ padding: "14px 20px", color: "#FF8080", fontSize: 14, maxWidth: 320, lineHeight: 1.5 }}>{row.manual}</td>
+                    <td style={{ padding: "14px 20px", color: T.green, fontSize: 14, fontWeight: 600 }}>{row.rfid}</td>
+                    <td style={{ padding: "14px 20px", whiteSpace: "nowrap" }}>
+                      <span style={{ fontSize: 13, fontWeight: 800, padding: "5px 12px", borderRadius: 20, background: T.teal + "22", color: T.teal, border: `1px solid ${T.teal}44` }}>
+                        {row.delta}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PAYER ADMIN FLOW TAB
+// ─────────────────────────────────────────────────────────────────────────────
+
+const PAYER_SCENARIOS = {
+  A: {
+    title: "Scenario A — Member on KP, requesting Cigna prior history",
+    subtitle: "KP (Current Plan / Requester) → Cigna (Prior Plan / Supplier)",
+    note: "KP initiates Payer-to-Payer FHIR request upon member enrollment. Cigna supplies ONLY what Cigna covered — no earlier history.",
+    steps: [
+      {
+        id: 0, from: "KP", to: "Cigna", flowType: "request",
+        api: "Payer-to-Payer FHIR R4",
+        endpoint: "POST /Patient/$member-match",
+        label: "KP sends member match request to Cigna",
+        detail: "KP transmits member demographics + insurance ID to locate member in Cigna's system. Triggered on member enrollment + written consent.",
+        latency: "< 1 business day (CMS mandate)",
+      },
+      {
+        id: 1, from: "Cigna", to: "Cigna", flowType: "process",
+        api: "Internal validation",
+        endpoint: "Identity & enrollment verification",
+        label: "Cigna validates member — confirms enrollment 2015–2021",
+        detail: "Cigna matches demographics, confirms coverage dates, validates member consent. Automated FHIR matching logic.",
+        latency: "Automated",
+      },
+      {
+        id: 2, from: "Cigna", to: "KP", flowType: "response",
+        api: "Payer-to-Payer FHIR R4",
+        endpoint: "FHIR Bundle — /Patient/{id}/$everything",
+        label: "Cigna supplies Cigna-era data to KP",
+        detail: "Cigna provides ONLY what Cigna covered during the Cigna period. No data from any plan prior to Cigna is included.",
+        supplied: ["Claims & encounters 2015–2021","ICD-10 diagnosis history","Medication history (NCPDP)","PA decisions & outcomes","Care summaries / CCDs","Specialist referral records"],
+        warning: "Cigna does NOT supply data from any plan prior to Cigna — each plan is responsible for its own era only.",
+        latency: "Within 1 business day",
+      },
+      {
+        id: 3, from: "CMS BB 2.0", to: "KP", flowType: "cms",
+        api: "CMS Blue Button 2.0 FHIR",
+        endpoint: "GET /v1/fhir/ExplanationOfBenefit",
+        label: "CMS Blue Button supplies Medicare claims if applicable",
+        detail: "If member is Medicare-eligible, CMS supplies Part A/B claims and Part D Rx data in real time.",
+        supplied: ["Medicare Part A/B claims","Part D prescription data","Medicare demographics & eligibility"],
+        latency: "Real-time API",
+      },
+      {
+        id: 4, from: "KP", to: "Record", flowType: "complete",
+        api: "Internal FHIR consolidation",
+        endpoint: "Longitudinal record assembled",
+        label: "KP holds complete longitudinal record",
+        detail: "KP record now contains: KP current data + Cigna 2015–2021 history + CMS Medicare data. Full care continuity achieved.",
+        record: ["KP current claims & encounters","KP diagnoses & Rx","+ Cigna history 2015–2021","+ CMS Medicare/Part D"],
+        latency: "Complete — ready at POS",
+      },
+    ],
+  },
+  B: {
+    title: "Scenario B — Member transitions KP → Centene",
+    subtitle: "Centene (New Plan) sends TWO separate requests: KP (immediately prior) + Cigna (prior-prior) — independently",
+    note: "Critical rule: each plan supplies ONLY what IT covered. KP does NOT pass through Cigna data. Centene must request each prior plan separately.",
+    steps: [
+      {
+        id: 0, from: "Centene", to: "KP", flowType: "request",
+        api: "Payer-to-Payer FHIR R4",
+        endpoint: "POST /Patient/$member-match",
+        label: "Centene requests from KP (immediately prior plan)",
+        detail: "Upon member enrollment and written consent, Centene sends FHIR member-match request to KP.",
+        latency: "< 1 business day",
+      },
+      {
+        id: 1, from: "KP", to: "Centene", flowType: "response",
+        api: "Payer-to-Payer FHIR R4",
+        endpoint: "FHIR Bundle — /Patient/{id}/$everything",
+        label: "KP responds with KP-era data ONLY",
+        detail: "KP supplies only what KP covered during the KP membership period. KP does not and cannot share Cigna's data.",
+        supplied: ["KP claims & encounters","KP diagnoses (ICD-10)","KP medication history","KP PA decisions & outcomes","KP care management notes","KP specialist referrals"],
+        warning: "⚠ KP does NOT include Cigna data. Centene must send a separate request directly to Cigna — no pass-through of prior-plan data.",
+        latency: "Within 1 business day",
+      },
+      {
+        id: 2, from: "Centene", to: "Cigna", flowType: "request",
+        api: "Payer-to-Payer FHIR R4",
+        endpoint: "POST /Patient/$member-match (separate, independent request)",
+        label: "Centene sends SEPARATE request directly to Cigna",
+        detail: "Each prior plan requires its own individual FHIR request. No single request or chain covers all historical plans.",
+        latency: "< 1 business day",
+      },
+      {
+        id: 3, from: "Cigna", to: "Centene", flowType: "response",
+        api: "Payer-to-Payer FHIR R4",
+        endpoint: "FHIR Bundle — /Patient/{id}/$everything",
+        label: "Cigna responds with Cigna-era data",
+        detail: "Cigna supplies only what Cigna covered. Cigna's response is independent of KP's response — both arrive at Centene.",
+        supplied: ["Cigna claims 2015–2021","Cigna ICD-10 diagnosis history","Cigna Rx history","Cigna PA decisions","Cigna CCDs & care summaries"],
+        latency: "Within 1 business day",
+      },
+      {
+        id: 4, from: "CMS BB 2.0", to: "Centene", flowType: "cms",
+        api: "CMS Blue Button 2.0 + Medicaid",
+        endpoint: "GET /v1/fhir/ExplanationOfBenefit",
+        label: "CMS supplies Medicare/Medicaid claims data",
+        detail: "CMS Blue Button 2.0 provides Medicare FFS claims. For Medicaid members, state Medicaid FHIR APIs supply Medicaid history.",
+        supplied: ["Medicare Part A/B claims","Medicaid encounter data","Part D prescription history"],
+        latency: "Real-time",
+      },
+      {
+        id: 5, from: "Centene", to: "Record", flowType: "complete",
+        api: "FHIR R4 Consolidated",
+        endpoint: "Full longitudinal record assembled at Centene",
+        label: "Centene holds complete longitudinal record",
+        detail: "Centene record = Centene current + KP history + Cigna 2015–2021 + CMS Medicare/Medicaid. Complete care continuity.",
+        record: ["Centene current data","+ KP history (KP period)","+ Cigna history 2015–2021","+ CMS Medicare/Medicaid"],
+        latency: "Complete — full continuity achieved",
+      },
+    ],
+  },
+};
+
+function PayerFlowTab() {
+  const [scenario, setScenario] = useState("A");
+  const [activeStep, setActiveStep] = useState(-1);
+  const [animating, setAnimating] = useState(false);
+  const timerRef = useRef(null);
+
+  const sc = PAYER_SCENARIOS[scenario];
+
+  const runAnim = () => {
+    setAnimating(true);
+    setActiveStep(0);
+    let s = 0;
+    timerRef.current = setInterval(() => {
+      s++;
+      if (s >= sc.steps.length) { clearInterval(timerRef.current); setAnimating(false); return; }
+      setActiveStep(s);
+    }, 1600);
+  };
+
+  const reset = () => { clearInterval(timerRef.current); setActiveStep(-1); setAnimating(false); };
+  useEffect(() => { reset(); }, [scenario]);
+
+  const FLOW_COLOR = { request: T.blue, response: T.green, process: T.amber, cms: "#00C6C2", complete: T.teal };
+  const FLOW_LABEL = { request: "REQUEST", response: "RESPONSE", process: "INTERNAL", cms: "CMS DATA", complete: "COMPLETE" };
+  const PLAN_CLR = { KP: "#2ECC87", Cigna: "#A78BFA", Centene: "#FCD34D", "CMS BB 2.0": "#00C6C2", Record: "#4FACFE" };
+
+  return (
+    <div style={{ padding: 26 }}>
+      <div style={{ marginBottom: 16 }}>
+        <div style={{ fontSize: 21, fontWeight: 800 }}>Payer-to-Payer Admin FHIR Flow</div>
+        <div style={{ fontSize: 15, color: T.muted, marginTop: 2 }}>CMS-9115-F Interoperability Rule · Payer-to-Payer API · FHIR R4 · 1 business day SLA</div>
+      </div>
+
+      {/* Scenario toggle */}
+      <div style={{ display: "flex", gap: 18, marginBottom: 16, flexWrap: "wrap" }}>
+        {["A","B"].map(s => (
+          <button key={s} onClick={() => setScenario(s)} style={{
+            padding: "8px 18px", borderRadius: 8, cursor: "pointer", fontSize: 15, fontWeight: 700,
+            border: `1.5px solid ${scenario === s ? T.teal : T.border}`,
+            background: scenario === s ? T.teal + "18" : "transparent",
+            color: scenario === s ? T.teal : T.muted,
+          }}>
+            Scenario {s}: {s === "A" ? "Member on KP → Cigna prior" : "Member moves KP → Centene"}
+          </button>
+        ))}
+      </div>
+
+      {/* Scenario header */}
+      <div style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 12, padding: "12px 16px", marginBottom: 16 }}>
+        <div style={{ fontSize: 17, fontWeight: 800, color: T.text }}>{sc.title}</div>
+        <div style={{ fontSize: 15, color: T.teal, marginTop: 3 }}>{sc.subtitle}</div>
+        <div style={{ fontSize: 14, color: T.amber, marginTop: 5, background: T.amber + "10", borderRadius: 6, padding: "9px 14px", display: "inline-block" }}>⚠ Rule: {sc.note}</div>
+      </div>
+
+      {/* Steps */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 16, marginBottom: 50 }}>
+        {sc.steps.map((step, i) => {
+          const on = activeStep >= i;
+          const cur = activeStep === i;
+          const fc = FLOW_COLOR[step.flowType];
+          return (
+            <div key={i} style={{
+              background: on ? T.card : T.surface, border: `1px solid ${on ? fc + "55" : T.border}`,
+              borderRadius: 10, padding: "11px 14px",
+              opacity: activeStep === -1 ? 0.55 : on ? 1 : 0.25, transition: "all 0.35s",
+              boxShadow: cur ? `0 0 0 2px ${fc}55` : "none",
+            }}>
+              <div style={{ display: "flex", gap: 18, alignItems: "flex-start" }}>
+                <div style={{ width: 28, height: 28, borderRadius: "50%", background: on ? fc + "22" : T.border, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 }}>
+                  <span style={{ fontSize: 13, fontWeight: 800, color: on ? fc : T.muted }}>{i + 1}</span>
+                </div>
+                <div style={{ flex: 1 }}>
+                  {/* Flow header */}
+                  <div style={{ display: "flex", alignItems: "center", gap: 9, flexWrap: "wrap", marginBottom: 14 }}>
+                    {step.from !== step.to && step.to !== "Record" && (
+                      <>
+                        <span style={{ fontSize: 15, fontWeight: 800, color: PLAN_CLR[step.from] || T.text }}>{step.from}</span>
+                        <span style={{ color: fc, fontSize: 17, fontWeight: 700 }}>→</span>
+                        <span style={{ fontSize: 15, fontWeight: 800, color: PLAN_CLR[step.to] || T.text }}>{step.to}</span>
+                      </>
+                    )}
+                    {step.to === "Record" && <span style={{ fontSize: 15, fontWeight: 800, color: T.teal }}>✓ Record Assembled</span>}
+                    {step.from === step.to && <span style={{ fontSize: 15, fontWeight: 800, color: PLAN_CLR[step.from] || T.text }}>{step.from} — Internal</span>}
+                    <span style={{ fontSize: 13, background: fc + "22", color: fc, border: `1px solid ${fc}44`, borderRadius: 6, padding: "3px 8px", fontWeight: 700 }}>{FLOW_LABEL[step.flowType]}</span>
+                  </div>
+                  {/* API badge */}
+                  <div style={{ fontFamily: T.mono, fontSize: 13, color: T.muted, background: T.surface, borderRadius: 6, padding: "4px 10px", display: "inline-block", marginBottom: 7 }}>
+                    {step.api} · {step.endpoint}
+                  </div>
+                  <div style={{ fontSize: 15, fontWeight: 600, color: on ? T.text : T.muted }}>{step.label}</div>
+                  <div style={{ fontSize: 14, color: T.muted, marginTop: 2 }}>{step.detail}</div>
+                  {/* Supplied data tags */}
+                  {on && step.supplied && (
+                    <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginTop: 7 }}>
+                      {step.supplied.map((d,di) => <span key={di} style={{ fontSize: 13, background: T.green+"15", color: T.green, border:`1px solid ${T.green}33`, borderRadius:4, padding:"3px 8px" }}>✓ {d}</span>)}
+                    </div>
+                  )}
+                  {/* Record assembled tags */}
+                  {on && step.record && (
+                    <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginTop: 7 }}>
+                      {step.record.map((d,di) => <span key={di} style={{ fontSize: 13, background: T.teal+"15", color: T.teal, border:`1px solid ${T.teal}33`, borderRadius:4, padding:"3px 8px" }}>● {d}</span>)}
+                    </div>
+                  )}
+                  {/* Warning */}
+                  {on && step.warning && (
+                    <div style={{ marginTop: 6, fontSize: 14, color: T.amber, background: T.amber+"12", border:`1px solid ${T.amber}44`, borderRadius:5, padding:"9px 14px" }}>
+                      {step.warning}
+                    </div>
+                  )}
+                  <div style={{ fontSize: 13, color: T.muted, marginTop: 4 }}>SLA: {step.latency}</div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Controls */}
+      <div style={{ display: "flex", gap: 18, marginBottom: 50 }}>
+        <button onClick={runAnim} disabled={animating} style={{ padding:"9px 22px", borderRadius:8, background:T.teal, border:"none", color:"#000", fontSize:12, fontWeight:700, cursor: animating ? "not-allowed":"pointer", opacity: animating ? 0.5:1 }}>▶ Run Flow</button>
+        <button onClick={reset} style={{ padding:"9px 16px", borderRadius:8, background:"transparent", border:`1px solid ${T.border}`, color:T.muted, fontSize:12, cursor:"pointer" }}>Reset</button>
+      </div>
+
+      {/* CMS Rules reference */}
+      <div style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 12, padding: 26 }}>
+        <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 14 }}>CMS Payer-to-Payer API Requirements</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px,1fr))", gap: 8 }}>
+          {[
+            ["Response SLA","1 business day (CMS mandate)"],
+            ["Data scope per plan","Each plan supplies ONLY its own covered services"],
+            ["Separate requests","Each prior plan requires its own independent FHIR request"],
+            ["Member consent","Required before any payer-to-payer data exchange"],
+            ["FHIR operations","$member-match · $everything · ExplanationOfBenefit"],
+            ["Governing rule","CMS-9115-F Interoperability & Patient Access Final Rule"],
+            ["FHIR version","R4 — mandatory for MA, Medicaid, CHIP, QHP plans"],
+            ["CMS Blue Button","Separate channel — Medicare FFS claims, Part D data"],
+          ].map(([lbl,val]) => (
+            <div key={lbl} style={{ background:T.surface, borderRadius:6, padding:"10px 14px" }}>
+              <div style={{ fontSize:9, color:T.muted, marginBottom:2 }}>{lbl}</div>
+              <div style={{ fontSize:11, fontWeight:600, color:T.text }}>{val}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ROOT APP
+// ─────────────────────────────────────────────────────────────────────────────
+
+const TABS = [
+  { id: "interop",  label: "Interop Network",    icon: "🌐" },
+  { id: "members",  label: "Member Records",     icon: "👥" },
+  { id: "engine",   label: "HealthAccess Engine", icon: "🏥" },
+  { id: "rfid",     label: "RFID Live Demo",     icon: "⚡" },
+  { id: "admin",    label: "Payer Admin Flow",   icon: "🔄" },
+];
+
+function App() {
+  const [tab, setTab] = useState("interop");
+
+  return (
+    <div style={{ background: T.bg, minHeight: "100vh", fontFamily: T.font, color: T.text }}>
+      {/* Top bar */}
+      <div style={{ background: T.surface, borderBottom: `1px solid ${T.border}` }}>
+        <div style={{ padding: "18px 26px 0", display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
+          <div>
+            <div style={{ fontSize: 26, fontWeight: 900, letterSpacing: "-0.3px", color: T.text }}>
+              <span style={{ color: T.teal }}>Simplify</span> Connect1
+            </div>
+            <div style={{ fontSize: 15, color: "#8FBCD4", marginTop: 5 }}>
+              HealthAccess Interoperability Engine · FHIR R4 · CMS Compliant
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 9, paddingTop: 4 }}>
+            <Badge label="● LIVE" color={T.teal} />
+            <Badge label="9 Payer Sources" color={T.green} />
+            <Badge label="FHIR R4" color={T.blue} />
+            <Badge label="TEFCA" color={T.purple} />
+          </div>
+        </div>
+        {/* Tab bar */}
+        <div style={{ display: "flex", overflowX: "auto", paddingLeft: 8, marginTop: 6 }}>
+          {TABS.map(t => (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              style={{
+                padding: "13px 22px", background: "none", border: "none", cursor: "pointer",
+                borderBottom: `3px solid ${tab === t.id ? T.teal : "transparent"}`,
+                color: tab === t.id ? T.teal : "#7AAABF",
+                fontSize: 15, fontWeight: tab === t.id ? 800 : 500,
+                whiteSpace: "nowrap", transition: "color 0.15s",
+              }}
+            >
+              {t.icon} {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Main content */}
+      <div style={{ maxWidth: 1280, margin: "0 auto" }}>
+        {tab === "interop" && <InteropPortal />}
+        {tab === "members" && <MemberRecords />}
+        {tab === "engine"  && <HealthAccessEngine />}
+        {tab === "rfid"    && <RFIDDemo />}
+        {tab === "admin"   && <PayerFlowTab />}
+      </div>
+    </div>
+  );
+}
+
+const _root = ReactDOM.createRoot(document.getElementById("root"));
+_root.render(<App />);
+
+  </script>
+</body>
+</html>
